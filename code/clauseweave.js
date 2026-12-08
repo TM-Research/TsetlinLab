@@ -613,6 +613,72 @@
     };
   }
 
+  /**
+   * Concise executive summary of what the model learned for a class:
+   * 1) Plain-English takeaway of the dominant conditions
+   * 2) Top 3 supporting + top 2 opposing distilled rules with % vote share
+   */
+  function summarizeClassModel(clauses, recIndex, clsLabel, opts) {
+    const { clauseFire = null, nSamples = 0 } = opts || {};
+    const d = distillClassRules(clauses, recIndex, clsLabel, {
+      clauseFire,
+      nSamples,
+      maxBundles: 12,
+    });
+
+    const totalPosW = d.support.reduce((s, b) => s + b.totalWeight, 0) || 1;
+    const totalNegW = d.oppose.reduce((s, b) => s + b.totalWeight, 0) || 1;
+
+    const topSupport = d.support.slice(0, 3).map((b) => ({
+      ...b,
+      coreConds: b.coreConds.slice(0, 3),
+      sharePct: Math.round((100 * b.totalWeight) / totalPosW),
+    }));
+    const topOppose = d.oppose.slice(0, 2).map((b) => ({
+      ...b,
+      coreConds: b.coreConds.slice(0, 3),
+      sharePct: Math.round((100 * b.totalWeight) / totalNegW),
+    }));
+
+    // Build plain-English takeaway from top unique conditions
+    const pickTopConds = (arr, limit) => {
+      const seen = new Set();
+      const out = [];
+      for (let i = 0; i < arr.length && out.length < limit; i++) {
+        for (let j = 0; j < arr[i].coreConds.length && out.length < limit; j++) {
+          const cd = arr[i].coreConds[j];
+          if (!seen.has(cd.feature)) {
+            seen.add(cd.feature);
+            out.push(cd.text);
+          }
+        }
+      }
+      return out;
+    };
+
+    const posKey = pickTopConds(topSupport, 3);
+    const negKey = pickTopConds(topOppose, 2);
+
+    let takeaway = "";
+    if (posKey.length) {
+      takeaway += `To predict "${clsLabel}", the model primarily looks for ${posKey.join(", ")}.`;
+    } else {
+      takeaway += `The model has no strong positive signature for "${clsLabel}" (wins mainly when other classes score lower).`;
+    }
+    if (negKey.length) {
+      takeaway += ` It argues against "${clsLabel}" when ${negKey.join(" or ")}.`;
+    }
+
+    return {
+      clsLabel,
+      takeaway,
+      topSupport,
+      topOppose,
+      totalSupportClauses: d.support.reduce((s, b) => s + b.nClauses, 0),
+      totalOpposeClauses: d.oppose.reduce((s, b) => s + b.nClauses, 0),
+    };
+  }
+
   root.ClauseWeave = {
     reconstructClause,
     buildReconstructionIndex,
@@ -622,6 +688,7 @@
     findCounterfactuals,
     computeTransitionBridge,
     distillClassRules,
+    summarizeClassModel,
     fmtBound,
     formatIntervalRange,
   };

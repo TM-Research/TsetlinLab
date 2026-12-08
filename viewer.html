@@ -2384,34 +2384,32 @@ function renderThresholdOverview(){
 function renderDistilledPlaybookHtml(clsIdx){
   if(typeof ClauseWeave==='undefined' || !CLAUSES.length) return '';
   const cls = ENGINE.classes[clsIdx];
-  const opts = {
+  const sum = ClauseWeave.summarizeClassModel(CLAUSES, REC_INDEX, cls, {
     clauseFire: (COMP && COMP.clauseFire) ? COMP.clauseFire : null,
-    nSamples: (COMP && COMP.nSamples) ? COMP.nSamples : 0,
-    maxBundles: 5
-  };
-  const d = ClauseWeave.distillClassRules(CLAUSES, REC_INDEX, cls, opts);
+    nSamples: (COMP && COMP.nSamples) ? COMP.nSamples : 0
+  });
   const renderList = (arr, isPos) => arr.length ? arr.map((b, idx) => {
     const condPills = b.coreConds.map(cd =>
       '<span class="vrange '+(isPos?'for':'ag')+'" style="font-size:11.5px">'+esc(cd.text)+'</span>'
     ).join(' <span class="muted" style="font-size:10px">AND</span> ');
-    const extra = b.extraConds.length ? '<details style="margin-top:4px"><summary class="muted" style="font-size:11px;cursor:pointer">+'+b.extraConds.length+' context conditions</summary><div style="margin-top:4px">'+b.extraConds.map(cd=>'<span class="chip">'+esc(cd.text)+'</span>').join('')+'</div></details>' : '';
-    const fireTxt = b.firingPct!==null ? (' · fires on ~'+b.firingPct+'% of rows') : '';
+    const fireTxt = b.firingPct!==null ? (' · fires ~'+b.firingPct+'%') : '';
     return '<div class="cw-card" style="margin-top:6px;padding:9px 11px;border-left:3px solid '+(isPos?'var(--pos)':'var(--neg)')+'">'+
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap">'+
-        '<b style="font-size:12px">Rule '+(idx+1)+' <span class="'+(isPos?'pos':'neg')+'">'+(isPos?'FOR':'AGAINST')+' '+esc(cls)+'</span></b>'+
-        '<span class="cw-pill '+(isPos?'pos':'neg')+'">'+(isPos?'+':'−')+fmtNum(b.totalWeight)+' votes · '+b.nClauses+' merged clauses'+fireTxt+'</span>'+
+        '<b style="font-size:12px">Summary Rule '+(idx+1)+'</b>'+
+        '<span class="cw-pill '+(isPos?'pos':'neg')+'">'+b.sharePct+'% of '+(isPos?'support':'opposition')+' ('+b.nClauses+' rules'+fireTxt+')</span>'+
       '</div>'+
-      '<div style="line-height:1.8"><span class="muted" style="font-size:11px;font-weight:700">IF </span>'+condPills+'</div>'+
-      extra+
+      '<div style="line-height:1.8"><span class="muted" style="font-size:11px;font-weight:700">'+(isPos?'IF ':'UNLESS ')+'</span>'+condPills+'</div>'+
     '</div>';
-  }).join('') : '<div class="muted" style="font-size:12px">No distilled rules.</div>';
+  }).join('') : '<div class="muted" style="font-size:12px">No strong rules learned.</div>';
 
   return '<div class="panel" style="margin-bottom:12px">'+
-    '<h2 style="margin-bottom:4px">Human-Readable Rule Summary — What the Model Learned for '+esc(cls)+'</h2>'+
-    '<div class="muted" style="font-size:12px;margin-bottom:8px">Unlike a decision tree (one path per prediction), a Tsetlin Machine evaluates these <b>parallel IF-THEN evidence rules</b> simultaneously and sums their votes.</div>'+
+    '<h2 style="margin-bottom:6px">What the Model Learned for '+esc(cls)+' (Summary)</h2>'+
+    '<div style="background:var(--panel2);border:1px solid var(--acc);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.5">'+
+      '<b style="color:var(--acc)">In plain words:</b> '+esc(sum.takeaway)+
+    '</div>'+
     '<div class="cw-grid2">'+
-      '<div><div class="pos" style="font-size:12px;font-weight:700;margin-bottom:2px">Supporting Evidence (Votes FOR '+esc(cls)+')</div>'+renderList(d.support, true)+'</div>'+
-      '<div><div class="neg" style="font-size:12px;font-weight:700;margin-bottom:2px">Opposing Evidence (Votes AGAINST '+esc(cls)+')</div>'+renderList(d.oppose, false)+'</div>'+
+      '<div><div class="pos" style="font-size:12px;font-weight:700;margin-bottom:2px">Top Supporting Rules ('+sum.totalSupportClauses+' rules → 3 shown)</div>'+renderList(sum.topSupport, true)+'</div>'+
+      '<div><div class="neg" style="font-size:12px;font-weight:700;margin-bottom:2px">Top Opposing Rules ('+sum.totalOpposeClauses+' rules → 2 shown)</div>'+renderList(sum.topOppose, false)+'</div>'+
     '</div>'+
   '</div>';
 }
@@ -2423,16 +2421,23 @@ function renderGlobal(){
     : 'from the trained rule bank (load a samples CSV to weight by real firings)';
   $('#globalNote').textContent = note;
   if(globalState.focusIdx === -1){
-    const playbookAll = typeof ClauseWeave!=='undefined' ? ENGINE.classes.map((cls, ci) => {
-      const d = ClauseWeave.distillClassRules(CLAUSES, REC_INDEX, cls, { clauseFire: COMP?.clauseFire, nSamples: COMP?.nSamples||0, maxBundles: 2 });
-      const topPos = d.support.map((b,i) => '<div style="margin-top:4px;font-size:12px"><span class="pos" style="font-weight:700">IF</span> '+b.coreConds.map(c=>'<code>'+esc(c.text)+'</code>').join(' <b>AND</b> ')+' <span class="muted">→ +'+fmtNum(b.totalWeight)+' ('+b.nClauses+' cl)</span></div>').join('');
-      const topNeg = d.oppose.slice(0,1).map((b,i) => '<div style="margin-top:4px;font-size:12px"><span class="neg" style="font-weight:700">UNLESS</span> '+b.coreConds.map(c=>'<code>'+esc(c.text)+'</code>').join(' <b>AND</b> ')+' <span class="muted">→ −'+fmtNum(b.totalWeight)+' ('+b.nClauses+' cl)</span></div>').join('');
-      return '<div class="cw-card"><h4>'+esc(cls)+' <span class="cw-pill">Parallel Rules</span></h4>'+(topPos||'<div class="muted">No supporting rules</div>')+topNeg+'</div>';
+    const playbookAll = typeof ClauseWeave!=='undefined' ? ENGINE.classes.map((cls) => {
+      const sum = ClauseWeave.summarizeClassModel(CLAUSES, REC_INDEX, cls, { clauseFire: COMP?.clauseFire, nSamples: COMP?.nSamples||0 });
+      const top1 = sum.topSupport[0];
+      const topNeg = sum.topOppose[0];
+      return '<div class="cw-card">'+
+        '<h4>'+esc(cls)+' <span class="cw-pill">'+sum.totalSupportClauses+'+ / '+sum.totalOpposeClauses+'− rules</span></h4>'+
+        '<div style="font-size:12.5px;margin-bottom:6px">'+esc(sum.takeaway)+'</div>'+
+        (top1 ? '<div style="font-size:11.5px"><span class="pos" style="font-weight:700">Main IF:</span> '+top1.coreConds.map(c=>'<code>'+esc(c.text)+'</code>').join(' <b>AND</b> ')+' <span class="muted">('+top1.sharePct+'% of support)</span></div>' : '')+
+        (topNeg ? '<div style="font-size:11.5px;margin-top:3px"><span class="neg" style="font-weight:700">Main UNLESS:</span> '+topNeg.coreConds.map(c=>'<code>'+esc(c.text)+'</code>').join(' <b>AND</b> ')+' <span class="muted">('+topNeg.sharePct+'% of opposition)</span></div>' : '')+
+      '</div>';
     }).join('') : '';
-    $('#globalGrid').innerHTML = (playbookAll ? '<div class="panel" style="margin-bottom:12px"><h2>Model Rule Playbook (All Classes)</h2><div class="muted" style="font-size:12px;margin-bottom:6px">Top distilled IF-THEN voting rules learned per class — readable like decision rules, without decision-tree branching.</div>'+playbookAll+'</div>' : '') + renderThresholdOverview();
+    $('#globalGrid').innerHTML = (playbookAll ? '<div class="panel" style="margin-bottom:12px"><h2>What the Model Learned (All Classes Summary)</h2><div class="muted" style="font-size:12px;margin-bottom:6px">Concise rule summary for every class — without showing all raw rules.</div>'+playbookAll+'</div>' : '') +
+      '<details class="panel"><summary style="cursor:pointer;font-weight:700;font-size:12.5px">Show detailed per-class threshold overview</summary><div style="margin-top:10px">'+renderThresholdOverview()+'</div></details>';
     return;
   }
-  $('#globalGrid').innerHTML = renderDistilledPlaybookHtml(globalState.focusIdx) + renderThresholdMap(globalState.focusIdx, globalState.sortMode);
+  $('#globalGrid').innerHTML = renderDistilledPlaybookHtml(globalState.focusIdx) +
+    '<details class="panel"><summary style="cursor:pointer;font-weight:700;font-size:12.5px">Show full feature-by-feature threshold map &amp; table</summary><div style="margin-top:10px">'+renderThresholdMap(globalState.focusIdx, globalState.sortMode)+'</div></details>';
 }
 
 // ===========================================================================

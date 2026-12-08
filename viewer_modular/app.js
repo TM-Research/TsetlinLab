@@ -272,35 +272,35 @@ function renderRepresentation() {
   const top = (arr) => arr.slice(0, CFG.topConcepts || 5);
 
   let playbookHtml = "";
+  let takeawayHtml = "";
   if (typeof ClauseWeave !== "undefined") {
-    const d = ClauseWeave.distillClassRules(state.atlas.clauses || [], state.recIndex, cls, {
+    const sum = ClauseWeave.summarizeClassModel(state.atlas.clauses || [], state.recIndex, cls, {
       clauseFire: state.comp?.clauseFire || null,
       nSamples: state.comp?.nSamples || 0,
-      maxBundles: 5,
     });
+    takeawayHtml = `<div class="muted" style="margin-top:6px;color:var(--fg)"><b>In plain words:</b> ${esc(sum.takeaway)}</div>`;
     const ruleCards = (arr, isPos) =>
       arr.length
         ? arr
             .map(
               (b, idx) => `
           <div class="concept" style="border-left:3px solid ${isPos ? "var(--pos)" : "var(--neg)"}">
-            <div class="title">Rule ${idx + 1}: <span style="color:${isPos ? "var(--pos)" : "var(--neg)"}">${isPos ? "FOR" : "AGAINST"} ${esc(cls)}</span> <span class="cw-pill">${isPos ? "+" : "−"}${fmtNum(b.totalWeight)} votes · ${b.nClauses} clauses</span></div>
-            <div style="margin-top:5px;line-height:1.7"><span class="muted">IF </span>${b.coreConds.map((c) => `<span class="chip" style="color:var(--fg)">${esc(c.text)}</span>`).join(" <b>AND</b> ")}</div>
-            ${b.extraConds.length ? `<div class="muted" style="font-size:11px;margin-top:4px">+${b.extraConds.length} context conditions</div>` : ""}
+            <div class="title">Summary Rule ${idx + 1} <span class="cw-pill ${isPos ? "pos" : "neg"}">${b.sharePct}% of ${isPos ? "support" : "opposition"} (${b.nClauses} rules)</span></div>
+            <div style="margin-top:5px;line-height:1.7"><span class="muted">${isPos ? "IF " : "UNLESS "}</span>${b.coreConds.map((c) => `<span class="chip" style="color:var(--fg)">${esc(c.text)}</span>`).join(" <b>AND</b> ")}</div>
           </div>`
             )
             .join("")
-        : '<div class="muted">No distilled rules.</div>';
+        : '<div class="muted">No strong rules learned.</div>';
 
     playbookHtml = `
       <div class="repr-grid">
         <div class="lane pos">
-          <h3>Supporting Rules (IF … THEN vote FOR ${esc(cls)})</h3>
-          ${ruleCards(d.support, true)}
+          <h3>Top Supporting Rules (${sum.totalSupportClauses} rules → ${sum.topSupport.length} shown)</h3>
+          ${ruleCards(sum.topSupport, true)}
         </div>
         <div class="lane neg">
-          <h3>Opposing Rules (IF … THEN vote AGAINST ${esc(cls)})</h3>
-          ${ruleCards(d.oppose, false)}
+          <h3>Top Opposing Rules (${sum.totalOpposeClauses} rules → ${sum.topOppose.length} shown)</h3>
+          ${ruleCards(sum.topOppose, false)}
         </div>
       </div>`;
   } else {
@@ -325,9 +325,9 @@ function renderRepresentation() {
 
   $("#reprTree").innerHTML = `
     <div class="repr-root">
-      <div class="muted">Human-Readable Rule Summary (Parallel Voting Playbook)</div>
+      <div class="muted">What the Model Learned (Summary)</div>
       <div class="name">${esc(tree.cls)}</div>
-      <div class="muted">Unlike a decision tree (one path per sample), these IF-THEN rules are evaluated in parallel and their votes are summed.</div>
+      ${takeawayHtml || '<div class="muted">Parallel IF-THEN rules evaluated together.</div>'}
     </div>
     ${playbookHtml}
   `;
