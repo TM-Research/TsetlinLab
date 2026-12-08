@@ -267,31 +267,69 @@ function renderTabs() {
 
 function renderRepresentation() {
   const clsIdx = state.selectedClass;
+  const cls = state.engine.classes[clsIdx];
   const tree = buildClassTree(clsIdx);
   const top = (arr) => arr.slice(0, CFG.topConcepts || 5);
-  const concept = (x) =>
-    `<div class="concept">
-      <div class="title">${esc(x.label)}</div>
-      <div class="muted">${x.n} merged patterns · strength ~${Math.round(x.weight)}</div>
-      <div class="chips">${x.co.length ? x.co.map((c) => `<span class="chip">${esc(c.text)}</span>`).join("") : '<span class="chip">no strong co-feature</span>'}</div>
-    </div>`;
+
+  let playbookHtml = "";
+  if (typeof ClauseWeave !== "undefined") {
+    const d = ClauseWeave.distillClassRules(state.atlas.clauses || [], state.recIndex, cls, {
+      clauseFire: state.comp?.clauseFire || null,
+      nSamples: state.comp?.nSamples || 0,
+      maxBundles: 5,
+    });
+    const ruleCards = (arr, isPos) =>
+      arr.length
+        ? arr
+            .map(
+              (b, idx) => `
+          <div class="concept" style="border-left:3px solid ${isPos ? "var(--pos)" : "var(--neg)"}">
+            <div class="title">Rule ${idx + 1}: <span style="color:${isPos ? "var(--pos)" : "var(--neg)"}">${isPos ? "FOR" : "AGAINST"} ${esc(cls)}</span> <span class="cw-pill">${isPos ? "+" : "−"}${fmtNum(b.totalWeight)} votes · ${b.nClauses} clauses</span></div>
+            <div style="margin-top:5px;line-height:1.7"><span class="muted">IF </span>${b.coreConds.map((c) => `<span class="chip" style="color:var(--fg)">${esc(c.text)}</span>`).join(" <b>AND</b> ")}</div>
+            ${b.extraConds.length ? `<div class="muted" style="font-size:11px;margin-top:4px">+${b.extraConds.length} context conditions</div>` : ""}
+          </div>`
+            )
+            .join("")
+        : '<div class="muted">No distilled rules.</div>';
+
+    playbookHtml = `
+      <div class="repr-grid">
+        <div class="lane pos">
+          <h3>Supporting Rules (IF … THEN vote FOR ${esc(cls)})</h3>
+          ${ruleCards(d.support, true)}
+        </div>
+        <div class="lane neg">
+          <h3>Opposing Rules (IF … THEN vote AGAINST ${esc(cls)})</h3>
+          ${ruleCards(d.oppose, false)}
+        </div>
+      </div>`;
+  } else {
+    const concept = (x) =>
+      `<div class="concept">
+        <div class="title">${esc(x.label)}</div>
+        <div class="muted">${x.n} merged patterns · strength ~${Math.round(x.weight)}</div>
+        <div class="chips">${x.co.length ? x.co.map((c) => `<span class="chip">${esc(c.text)}</span>`).join("") : '<span class="chip">no strong co-feature</span>'}</div>
+      </div>`;
+    playbookHtml = `
+      <div class="repr-grid">
+        <div class="lane pos">
+          <h3>What the model looks for</h3>
+          ${top(tree.support).map(concept).join("") || '<div class="muted">No strong supporting concepts.</div>'}
+        </div>
+        <div class="lane neg">
+          <h3>What pushes away from this class</h3>
+          ${top(tree.oppose).map(concept).join("") || '<div class="muted">No strong opposing concepts.</div>'}
+        </div>
+      </div>`;
+  }
+
   $("#reprTree").innerHTML = `
     <div class="repr-root">
-      <div class="muted">Learned representation</div>
+      <div class="muted">Human-Readable Rule Summary (Parallel Voting Playbook)</div>
       <div class="name">${esc(tree.cls)}</div>
-      <div class="muted">Model combines supporting evidence and subtracts opposing evidence.</div>
+      <div class="muted">Unlike a decision tree (one path per sample), these IF-THEN rules are evaluated in parallel and their votes are summed.</div>
     </div>
-    <div class="tree-wrap">${renderTreeSvg(tree)}</div>
-    <div class="repr-grid">
-      <div class="lane pos">
-        <h3>What the model looks for</h3>
-        ${top(tree.support).map(concept).join("") || '<div class="muted">No strong supporting concepts.</div>'}
-      </div>
-      <div class="lane neg">
-        <h3>What pushes away from this class</h3>
-        ${top(tree.oppose).map(concept).join("") || '<div class="muted">No strong opposing concepts.</div>'}
-      </div>
-    </div>
+    ${playbookHtml}
   `;
 }
 

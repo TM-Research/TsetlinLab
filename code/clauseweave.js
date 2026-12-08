@@ -277,7 +277,7 @@
           fname,
           fObj,
           iv: bestIv.iv,
-          marginDrop,
+          marginDrop: bestMarginDrop,
         });
       }
 
@@ -489,6 +489,130 @@
     };
   }
 
+  /**
+   * Distill a class's clauses into human-readable IF-THEN parallel voting rules
+   * (anchor-core bundling), avoiding decision-tree branching while keeping DT-like clarity.
+   */
+  function distillClassRules(clauses, recIndex, clsLabel, opts) {
+    const { clauseFire = null, nSamples = 0, maxBundles = 6 } = opts || {};
+
+    function bundlePolarity(polarity) {
+      const items = [];
+      const featScore = {};
+      for (let i = 0; i < clauses.length; i++) {
+        const c = clauses[i];
+        if (String(c.class) !== String(clsLabel) || c.polarity !== polarity) continue;
+        const rec = recIndex[c.id] || reconstructClause(c);
+        const validFeats = rec.feats.filter((f) => !rec.byFeat[f].impossible);
+        if (!validFeats.length) continue;
+        const w = Number(c.clamp || 1);
+        const fires = clauseFire && clauseFire[i] ? clauseFire[i] : 0;
+        const effW = clauseFire && nSamples > 0 ? (fires / nSamples) * w + w * 0.05 : w;
+        validFeats.forEach((f) => {
+          featScore[f] = (featScore[f] || 0) + effW;
+        });
+        items.push({ c, rec, validFeats, w, fires, effW, used: false });
+      }
+
+      items.sort((a, b) => b.effW - a.effW);
+      const bundles = [];
+
+      for (let i = 0; i < items.length; i++) {
+        const seed = items[i];
+        if (seed.used) continue;
+        seed.used = true;
+
+        // Anchor features: top 3 most salient features in this seed clause
+        const anchors = seed.validFeats
+          .slice()
+          .sort((a, b) => (featScore[b] || 0) - (featScore[a] || 0))
+          .slice(0, Math.min(3, seed.validFeats.length));
+        const needMatch = Math.min(2, anchors.length);
+
+        const members = [seed];
+        for (let j = i + 1; j < items.length; j++) {
+          const cand = items[j];
+          if (cand.used) continue;
+          let hits = 0;
+          for (let a = 0; a < anchors.length; a++) {
+            const fn = anchors[a];
+            const g1 = seed.rec.byFeat[fn];
+            const g2 = cand.rec.byFeat[fn];
+            if (g2 && Math.max(g1.lb, g2.lb) < Math.min(g1.ub, g2.ub)) hits++;
+          }
+          if (hits >= needMatch) {
+            cand.used = true;
+            members.push(cand);
+          }
+        }
+
+        // Aggregate conditions across bundle members
+        const featAgg = {};
+        let totalWeight = 0;
+        let maxFires = 0;
+        for (let m = 0; m < members.length; m++) {
+          const mem = members[m];
+          totalWeight += mem.w;
+          if (mem.fires > maxFires) maxFires = mem.fires;
+          for (let f = 0; f < mem.validFeats.length; f++) {
+            const fn = mem.validFeats[f];
+            const g = mem.rec.byFeat[fn];
+            const agg = (featAgg[fn] ||= { feat: fn, lbs: [], ubs: [], weight: 0, count: 0 });
+            if (g.lb > -Infinity) agg.lbs.push(g.lb);
+            if (g.ub < Infinity) agg.ubs.push(g.ub);
+            agg.weight += mem.effW;
+            agg.count++;
+          }
+        }
+
+        const medianVal = (arr) => {
+          if (!arr.length) return null;
+          const s = arr.slice().sort((a, b) => a - b);
+          return s[Math.floor(s.length / 2)];
+        };
+
+        const conds = Object.values(featAgg)
+          .sort((a, b) => b.count - a.count || b.weight - a.weight)
+          .map((a) => {
+            const lb = a.lbs.length >= Math.ceil(a.count / 2) ? medianVal(a.lbs) : -Infinity;
+            const ub = a.ubs.length >= Math.ceil(a.count / 2) ? medianVal(a.ubs) : Infinity;
+            const finalLb = lb === null ? -Infinity : lb;
+            const finalUb = ub === null ? Infinity : ub;
+            return {
+              feature: a.feat,
+              lb: finalLb,
+              ub: finalUb,
+              supportCount: a.count,
+              text: formatIntervalRange(a.feat, finalLb, finalUb),
+            };
+          })
+          .filter((cd) => cd.lb < cd.ub && (cd.lb > -Infinity || cd.ub < Infinity));
+
+        const coreConds = conds.slice(0, 4);
+        const extraConds = conds.slice(4);
+        bundles.push({
+          clsLabel,
+          polarity,
+          nClauses: members.length,
+          totalWeight,
+          firingPct: nSamples > 0 ? Math.round((100 * maxFires) / nSamples) : null,
+          coreConds,
+          extraConds,
+          ifText: coreConds.map((c) => c.text).join(" AND "),
+        });
+      }
+
+      bundles.sort((a, b) => b.totalWeight - a.totalWeight);
+      return bundles.slice(0, maxBundles);
+    }
+
+    return {
+      clsLabel,
+      support: bundlePolarity("positive"),
+      oppose: bundlePolarity("negative"),
+    };
+  }
+
   root.ClauseWeave = {
     reconstructClause,
     buildReconstructionIndex,
@@ -497,6 +621,7 @@
     computeDeficitProfile,
     findCounterfactuals,
     computeTransitionBridge,
+    distillClassRules,
     fmtBound,
     formatIntervalRange,
   };

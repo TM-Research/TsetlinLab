@@ -2381,6 +2381,41 @@ function renderThresholdOverview(){
   return cards;
 }
 
+function renderDistilledPlaybookHtml(clsIdx){
+  if(typeof ClauseWeave==='undefined' || !CLAUSES.length) return '';
+  const cls = ENGINE.classes[clsIdx];
+  const opts = {
+    clauseFire: (COMP && COMP.clauseFire) ? COMP.clauseFire : null,
+    nSamples: (COMP && COMP.nSamples) ? COMP.nSamples : 0,
+    maxBundles: 5
+  };
+  const d = ClauseWeave.distillClassRules(CLAUSES, REC_INDEX, cls, opts);
+  const renderList = (arr, isPos) => arr.length ? arr.map((b, idx) => {
+    const condPills = b.coreConds.map(cd =>
+      '<span class="vrange '+(isPos?'for':'ag')+'" style="font-size:11.5px">'+esc(cd.text)+'</span>'
+    ).join(' <span class="muted" style="font-size:10px">AND</span> ');
+    const extra = b.extraConds.length ? '<details style="margin-top:4px"><summary class="muted" style="font-size:11px;cursor:pointer">+'+b.extraConds.length+' context conditions</summary><div style="margin-top:4px">'+b.extraConds.map(cd=>'<span class="chip">'+esc(cd.text)+'</span>').join('')+'</div></details>' : '';
+    const fireTxt = b.firingPct!==null ? (' · fires on ~'+b.firingPct+'% of rows') : '';
+    return '<div class="cw-card" style="margin-top:6px;padding:9px 11px;border-left:3px solid '+(isPos?'var(--pos)':'var(--neg)')+'">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap">'+
+        '<b style="font-size:12px">Rule '+(idx+1)+' <span class="'+(isPos?'pos':'neg')+'">'+(isPos?'FOR':'AGAINST')+' '+esc(cls)+'</span></b>'+
+        '<span class="cw-pill '+(isPos?'pos':'neg')+'">'+(isPos?'+':'−')+fmtNum(b.totalWeight)+' votes · '+b.nClauses+' merged clauses'+fireTxt+'</span>'+
+      '</div>'+
+      '<div style="line-height:1.8"><span class="muted" style="font-size:11px;font-weight:700">IF </span>'+condPills+'</div>'+
+      extra+
+    '</div>';
+  }).join('') : '<div class="muted" style="font-size:12px">No distilled rules.</div>';
+
+  return '<div class="panel" style="margin-bottom:12px">'+
+    '<h2 style="margin-bottom:4px">Human-Readable Rule Summary — What the Model Learned for '+esc(cls)+'</h2>'+
+    '<div class="muted" style="font-size:12px;margin-bottom:8px">Unlike a decision tree (one path per prediction), a Tsetlin Machine evaluates these <b>parallel IF-THEN evidence rules</b> simultaneously and sums their votes.</div>'+
+    '<div class="cw-grid2">'+
+      '<div><div class="pos" style="font-size:12px;font-weight:700;margin-bottom:2px">Supporting Evidence (Votes FOR '+esc(cls)+')</div>'+renderList(d.support, true)+'</div>'+
+      '<div><div class="neg" style="font-size:12px;font-weight:700;margin-bottom:2px">Opposing Evidence (Votes AGAINST '+esc(cls)+')</div>'+renderList(d.oppose, false)+'</div>'+
+    '</div>'+
+  '</div>';
+}
+
 function renderGlobal(){
   if(!ENGINE || !CLAUSES.length){ $('#globalGrid').innerHTML=''; return; }
   const note = COMP && COMP.clauseFire
@@ -2388,10 +2423,16 @@ function renderGlobal(){
     : 'from the trained rule bank (load a samples CSV to weight by real firings)';
   $('#globalNote').textContent = note;
   if(globalState.focusIdx === -1){
-    $('#globalGrid').innerHTML = renderThresholdOverview();
+    const playbookAll = typeof ClauseWeave!=='undefined' ? ENGINE.classes.map((cls, ci) => {
+      const d = ClauseWeave.distillClassRules(CLAUSES, REC_INDEX, cls, { clauseFire: COMP?.clauseFire, nSamples: COMP?.nSamples||0, maxBundles: 2 });
+      const topPos = d.support.map((b,i) => '<div style="margin-top:4px;font-size:12px"><span class="pos" style="font-weight:700">IF</span> '+b.coreConds.map(c=>'<code>'+esc(c.text)+'</code>').join(' <b>AND</b> ')+' <span class="muted">→ +'+fmtNum(b.totalWeight)+' ('+b.nClauses+' cl)</span></div>').join('');
+      const topNeg = d.oppose.slice(0,1).map((b,i) => '<div style="margin-top:4px;font-size:12px"><span class="neg" style="font-weight:700">UNLESS</span> '+b.coreConds.map(c=>'<code>'+esc(c.text)+'</code>').join(' <b>AND</b> ')+' <span class="muted">→ −'+fmtNum(b.totalWeight)+' ('+b.nClauses+' cl)</span></div>').join('');
+      return '<div class="cw-card"><h4>'+esc(cls)+' <span class="cw-pill">Parallel Rules</span></h4>'+(topPos||'<div class="muted">No supporting rules</div>')+topNeg+'</div>';
+    }).join('') : '';
+    $('#globalGrid').innerHTML = (playbookAll ? '<div class="panel" style="margin-bottom:12px"><h2>Model Rule Playbook (All Classes)</h2><div class="muted" style="font-size:12px;margin-bottom:6px">Top distilled IF-THEN voting rules learned per class — readable like decision rules, without decision-tree branching.</div>'+playbookAll+'</div>' : '') + renderThresholdOverview();
     return;
   }
-  $('#globalGrid').innerHTML = renderThresholdMap(globalState.focusIdx, globalState.sortMode);
+  $('#globalGrid').innerHTML = renderDistilledPlaybookHtml(globalState.focusIdx) + renderThresholdMap(globalState.focusIdx, globalState.sortMode);
 }
 
 // ===========================================================================
