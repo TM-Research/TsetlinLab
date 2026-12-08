@@ -292,6 +292,38 @@ function renderRepresentation() {
             .join("")
         : '<div class="muted">No strong rules learned.</div>';
 
+    const u = ClauseWeave.buildUnifiedLogicMatrix(state.atlas.clauses || [], state.recIndex, cls, { maxColsPerSide: 8, maxRows: 12 });
+    const featRanges = {};
+    state.features.forEach((f) => { if (f.range) featRanges[f.name] = f.range; });
+    const matrixHtml = (u.posCols.length || u.negCols.length) && u.rows.length ? `
+      <details open class="section" style="margin-top:12px">
+        <summary style="cursor:pointer;font-weight:700">One Unified Logic Matrix (All Rules Combined — Parallel Voting, Not a DT)</summary>
+        <div class="muted" style="font-size:12px;margin:4px 0 8px">
+          Score(${esc(cls)}) = (+${fmtNum(u.totalPosW)} from ${u.rawPosCount} supporting) − (${fmtNum(u.totalNegW)} from ${u.rawNegCount} opposing). Read down each column (AND); sum across matching columns.
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Feature ↓ / Rule →</th>
+                ${u.posCols.map((c, i) => `<th style="color:var(--pos);text-align:center">+${fmtNum(c.weight)}<br><span class="muted" style="font-size:10px">R${i + 1}</span></th>`).join("")}
+                ${u.negCols.map((c, i) => `<th style="color:var(--neg);text-align:center">−${fmtNum(c.weight)}<br><span class="muted" style="font-size:10px">R${i + 1}</span></th>`).join("")}
+              </tr>
+            </thead>
+            <tbody>
+              ${u.rows.map((fn) => `
+                <tr>
+                  <td><b>${esc(fn)}</b></td>
+                  ${u.posCols.concat(u.negCols).map((c) => {
+                    const g = c.byFeat[fn];
+                    return g ? `<td style="font-size:11px;text-align:center;color:${c.isPos ? "var(--pos)" : "var(--neg)"}">${esc(g.text.replace(fn + " ", ""))}</td>` : '<td class="muted" style="text-align:center">·</td>';
+                  }).join("")}
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </details>` : "";
+
     playbookHtml = `
       <div class="repr-grid">
         <div class="lane pos">
@@ -302,7 +334,8 @@ function renderRepresentation() {
           <h3>Top Opposing Rules (${sum.totalOpposeClauses} rules → ${sum.topOppose.length} shown)</h3>
           ${ruleCards(sum.topOppose, false)}
         </div>
-      </div>`;
+      </div>
+      ${matrixHtml}`;
   } else {
     const concept = (x) =>
       `<div class="concept">

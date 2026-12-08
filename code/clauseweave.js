@@ -679,6 +679,98 @@
     };
   }
 
+  /**
+   * Combine all rules of a class into ONE unified Bipolar Logic Matrix
+   * (lossless canonical deduplication + weight summing, preserving parallel AND-voting).
+   */
+  function buildUnifiedLogicMatrix(clauses, recIndex, clsLabel, opts) {
+    const { maxColsPerSide = 12, maxRows = 16 } = opts || {};
+    const canonMap = {};
+    let totalPosW = 0;
+    let totalNegW = 0;
+    let rawPosCount = 0;
+    let rawNegCount = 0;
+
+    for (let i = 0; i < clauses.length; i++) {
+      const c = clauses[i];
+      if (String(c.class) !== String(clsLabel)) continue;
+      const rec = recIndex[c.id] || reconstructClause(c);
+      const validFeats = rec.feats.filter((f) => !rec.byFeat[f].impossible);
+      if (!validFeats.length) continue;
+
+      const isPos = c.polarity === "positive";
+      const w = Number(c.clamp || 1);
+      if (isPos) {
+        totalPosW += w;
+        rawPosCount++;
+      } else {
+        totalNegW += w;
+        rawNegCount++;
+      }
+
+      // Canonical key: polarity + exact reconstructed [lb, ub) bounds
+      const key =
+        (isPos ? "+" : "-") +
+        "|" +
+        validFeats
+          .map((f) => `${f}:${rec.byFeat[f].lb}:${rec.byFeat[f].ub}`)
+          .join(";");
+
+      if (!canonMap[key]) {
+        canonMap[key] = {
+          polarity: c.polarity,
+          isPos,
+          weight: 0,
+          mergedCount: 0,
+          byFeat: {},
+          feats: validFeats,
+        };
+        validFeats.forEach((f) => {
+          canonMap[key].byFeat[f] = {
+            lb: rec.byFeat[f].lb,
+            ub: rec.byFeat[f].ub,
+            text: formatIntervalRange(f, rec.byFeat[f].lb, rec.byFeat[f].ub),
+          };
+        });
+      }
+      canonMap[key].weight += w;
+      canonMap[key].mergedCount++;
+    }
+
+    const allCols = Object.values(canonMap);
+    const posCols = allCols
+      .filter((x) => x.isPos)
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, maxColsPerSide);
+    const negCols = allCols
+      .filter((x) => !x.isPos)
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, maxColsPerSide);
+
+    const shownCols = posCols.concat(negCols);
+    const featWeight = {};
+    shownCols.forEach((col) => {
+      col.feats.forEach((f) => {
+        featWeight[f] = (featWeight[f] || 0) + col.weight;
+      });
+    });
+    const rows = Object.keys(featWeight)
+      .sort((a, b) => featWeight[b] - featWeight[a])
+      .slice(0, maxRows);
+
+    return {
+      clsLabel,
+      totalPosW,
+      totalNegW,
+      rawPosCount,
+      rawNegCount,
+      canonicalCount: allCols.length,
+      posCols,
+      negCols,
+      rows,
+    };
+  }
+
   root.ClauseWeave = {
     reconstructClause,
     buildReconstructionIndex,
@@ -689,6 +781,7 @@
     computeTransitionBridge,
     distillClassRules,
     summarizeClassModel,
+    buildUnifiedLogicMatrix,
     fmtBound,
     formatIntervalRange,
   };
