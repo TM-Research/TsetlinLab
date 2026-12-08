@@ -139,28 +139,30 @@
 
   <div class="note" style="margin-top:10px"><b>Takeaway:</b> same-bit fixes (yours and perara's guard) are equivalent and reach a <b>true 0</b> on 1-bit encodings; on thermometer binarisers (GLADE / Standard) they clear same-bit but leave thermometer contradictions, which need feature-group handling. The contradiction class depends on the <b>encoding</b>, not the engine.</div>
 
-  <h2>Explore each dataset — four views per model</h2>
+  <h2>Explore each dataset — five views per model</h2>
   <table class="mx" style="border-spacing:8px">
     <thead><tr><th></th>
       <th class="colhdr"><span class="b">🔬 Viewer</span><span class="s">rules · encoding · explain (WASM inference)</span></th>
       <th class="colhdr"><span class="b">📊 Dashboard</span><span class="s">all-visual decision dashboard</span></th>
       <th class="colhdr"><span class="b">🎞️ Flow Explorer</span><span class="s">step-by-step animated, pick any sample</span></th>
       <th class="colhdr"><span class="b">🧠 Rule Summary &amp; Recourse</span><span class="s">unified logic matrix · deficit · counterfactuals</span></th>
+      <th class="colhdr"><span class="b">🌲 TM → DT Rules</span><span class="s">1 clean threshold per feature · live tester</span></th>
     </tr></thead>
     <tbody id="dsRows"></tbody>
   </table>
-  <p style="color:var(--mut);font-size:13px;margin-top:12px">Each dataset is directly linkable — e.g. <code>explorer.html?model=ton_iot</code>, <code>viewer.html?src=data/&lt;name&gt;_atlas.json&amp;csv=data/&lt;name&gt;_predictions.csv</code>, or <code>viewer_modular/index.html?src=../data/&lt;name&gt;_atlas.json&amp;csv=../data/&lt;name&gt;_predictions.csv</code>.</p>
+  <p style="color:var(--mut);font-size:13px;margin-top:12px">Each dataset is directly linkable — e.g. <code>explorer.html?model=ton_iot</code>, <code>tm_dt_rules.html?src=data/wustl_atlas.json</code>, or <code>viewer.html?src=data/&lt;name&gt;_atlas.json&amp;csv=data/&lt;name&gt;_predictions.csv</code>.</p>
 </main>
 <script>
-// per-dataset page links (Viewer / Dashboard / Explorer / Rule Summary)
+// per-dataset page links (Viewer / Dashboard / Explorer / Rule Summary / TM->DT Rules)
 const DS=[['wustl','WUSTL-EHMS-2020'],['nslkdd','NSL-KDD'],['ton_iot','TON_IoT'],['medsec','MedSec-25']];
 document.getElementById('dsRows').innerHTML=DS.map(([k,h])=>{
   const v=`viewer.html?src=data/${k}_atlas.json&csv=data/${k}_predictions.csv`;
   const d=`dashboard.html?model=${k}`;
   const e=`explorer.html?model=${k}`;
   const m=`viewer_modular/index.html?src=../data/${k}_atlas.json&csv=../data/${k}_predictions.csv`;
+  const dt=`tm_dt_rules.html?src=data/${k}_atlas.json`;
   const cell=(href,txt)=>`<td style="text-align:center"><a class="vr" href="${href}">${txt} →</a></td>`;
-  return `<tr><th>${h}</th>${cell(v,'open viewer')}${cell(d,'open dashboard')}${cell(e,'open explorer')}${cell(m,'open summary')}</tr>`;
+  return `<tr><th>${h}</th>${cell(v,'open viewer')}${cell(d,'open dashboard')}${cell(e,'open explorer')}${cell(m,'open summary')}${cell(dt,'open DT rules')}</tr>`;
 }).join('');
 </script>
 <footer>TsetlinLab · interpretable Tsetlin Machines for IoT intrusion detection</footer>

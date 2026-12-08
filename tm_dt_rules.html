@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TsetlinLab — TM Rule DT-Style Representation</title>
+  <style>
+    :root{
+      --bg:#0b0e16;--panel:#12161f;--panel2:#181d2a;--line:#283044;
+      --fg:#e9edf6;--mut:#8c96ab;--acc:#6ea8ff;--pos:#9ece6a;--neg:#f7768e;--warn:#e0af68;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+    header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap;position:sticky;top:0;z-index:30}
+    header h1{margin:0;font-size:16px}
+    header h1 span{color:var(--acc)}
+    .spacer{flex:1}
+    .btn,select{background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 11px;font-size:12.5px;cursor:pointer;text-decoration:none}
+    .btn:hover,select:hover{border-color:var(--acc)}
+    main{max-width:1180px;margin:0 auto;padding:18px}
+    .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+    h2{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+    .muted{color:var(--mut)}
+    .pos{color:var(--pos)} .neg{color:var(--neg)} .acc{color:var(--acc)}
+    .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--mut)}
+    .vrange{display:inline-block;padding:2px 8px;border-radius:6px;font-family:ui-monospace,monospace;font-size:12px;border:1px solid var(--line);background:var(--panel2)}
+    .vrange.for{border-color:#33502a;background:#152318;color:var(--pos)}
+    .vrange.ag{border-color:#5a2630;background:#261318;color:var(--neg)}
+    .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+    .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;transition:.15s}
+    .card:hover{border-color:var(--acc)}
+    .card.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+    .card h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+    th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+    .track{height:8px;background:var(--bg);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+    .fill{height:100%;background:var(--acc)}
+    .simgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:10px}
+    .simbox{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}
+    .simbox input[type=range]{width:100%;accent-color:var(--acc)}
+  </style>
+</head>
+<body>
+<header>
+  <a class="btn" href="index.html">&larr; Home</a>
+  <h1><span>TM Rule</span> → DT-Style Clean Representation</h1>
+  <span class="pill" id="modelBadge">loading…</span>
+  <span class="spacer"></span>
+  <select id="modelPick" title="Switch dataset / model">
+    <option value="data/wustl_atlas.json">WUSTL-EHMS-2020 (GLADE + FPTM)</option>
+    <option value="data/tmu_wustl_atlas.json">WUSTL-EHMS-2020 (TMU)</option>
+    <option value="data/nslkdd_atlas.json">NSL-KDD (GLADE + FPTM)</option>
+    <option value="data/tmu_nslkdd_atlas.json">NSL-KDD (TMU)</option>
+    <option value="data/ton_iot_atlas.json">TON_IoT (GLADE + FPTM)</option>
+    <option value="data/medsec_atlas.json">MedSec-25 (GLADE + FPTM)</option>
+  </select>
+  <label class="btn">Load atlas JSON<input id="fileAtlas" type="file" accept=".json,application/json" hidden /></label>
+</header>
+
+<main>
+  <div class="panel">
+    <h2>Why this view exists (1 Clean Threshold per Feature)</h2>
+    <div class="muted" style="font-size:13px">
+      A raw Tsetlin Machine has hundreds of overlapping clauses, so a single feature appears with many different thresholds.
+      This page collapses all clauses onto each feature's vote curve and extracts <b>one single clearest threshold per feature</b> — giving you Decision-Tree clarity while keeping parallel Tsetlin voting.
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>All Classes — Clean Headline Rules (Click any class to inspect)</h2>
+    <div class="cards" id="allClassCards"></div>
+  </div>
+
+  <div class="panel" id="detailPanel">
+    <h2 id="detailTitle">Class Details</h2>
+    <div id="detailBody"></div>
+  </div>
+
+  <div class="panel" id="simPanel">
+    <h2>Interactive Rule Tester (Test Thresholds Live)</h2>
+    <div class="muted" style="font-size:12.5px">Adjust the top features below to see which conditions hold and which class wins under the full Tsetlin Machine.</div>
+    <div id="simResult" style="margin-top:8px"></div>
+    <div class="simgrid" id="simInputs"></div>
+  </div>
+</main>
+
+<script src="code/clauseweave.js?v=5"></script>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtNum = (v) => (Number.isFinite(v) ? (Number.isInteger(v) ? String(v) : String(+v.toPrecision(5))) : "n/a");
+
+const S = { atlas: null, recIndex: {}, classes: [], selCls: 0, fv: {} };
+
+function evalFull(fv) {
+  const scores = new Array(S.classes.length).fill(0);
+  const cIdx = {};
+  S.classes.forEach((c, i) => (cIdx[c] = i));
+  for (const c of S.atlas.clauses || []) {
+    let viol = 0;
+    for (const l of c.literals || []) {
+      const x = fv[l.feature];
+      const ok = l.operator === "≥" ? x >= l.threshold : x < l.threshold;
+      if (!ok) viol++;
+    }
+    const out = Math.max((c.clamp || 1) - viol, 0);
+    if (out > 0) scores[cIdx[String(c.class)]] += (c.polarity === "negative" ? -1 : 1) * out;
+  }
+  let best = 0;
+  for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
+  return { best, pred: S.classes[best], scores };
+}
+
+function sparkSvg(row) {
+  const vals = row.vals || [];
+  if (!vals.length) return "";
+  const W = 120, H = 26, pad = 2;
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const span = Math.max(1e-6, max - min);
+  const pts = vals.map((v, i) => {
+    const x = pad + (i / Math.max(1, vals.length - 1)) * (W - 2 * pad);
+    const y = H - pad - ((v - min) / span) * (H - 2 * pad);
+    return x.toFixed(1) + "," + y.toFixed(1);
+  }).join(" ");
+  const splitIdx = row.thresholds.indexOf(row.threshold);
+  const sx = pad + ((splitIdx + 0.5) / Math.max(1, vals.length - 1)) * (W - 2 * pad);
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;background:var(--bg);border:1px solid var(--line);border-radius:4px">
+    <line x1="${sx.toFixed(1)}" y1="0" x2="${sx.toFixed(1)}" y2="${H}" stroke="var(--warn)" stroke-dasharray="2 2"/>
+    <polyline fill="none" stroke="var(--acc)" stroke-width="1.8" points="${pts}"/>
+  </svg>`;
+}
+
+function renderAllCards() {
+  const html = S.classes.map((cls, ci) => {
+    const cons = ClauseWeave.buildFeatureConsensus(S.atlas.clauses, S.recIndex, S.atlas.features, cls, { maxFeatures: 4 });
+    const rule = cons.rows.length
+      ? cons.rows.map((r) => `<span class="vrange for">${esc(r.conditionText)}</span>`).join(' <span class="muted" style="font-size:10px">AND</span> ')
+      : '<span class="muted">No dominant single-feature split</span>';
+    const nCl = S.atlas.clauses.filter((c) => String(c.class) === cls).length;
+    return `<div class="card ${ci === S.selCls ? "sel" : ""}" data-ci="${ci}">
+      <h3><span>${esc(cls)}</span><span class="pill">${nCl} clauses → ${cons.rows.length} rules</span></h3>
+      <div style="line-height:1.9"><b class="pos">IF </b>${rule}</div>
+    </div>`;
+  }).join("");
+  $("#allClassCards").innerHTML = html;
+  document.querySelectorAll("#allClassCards .card").forEach((el) => {
+    el.onclick = () => {
+      S.selCls = +el.dataset.ci;
+      renderAllCards();
+      renderDetail();
+      renderSim();
+    };
+  });
+}
+
+function renderDetail() {
+  const cls = S.classes[S.selCls];
+  const cons = ClauseWeave.buildFeatureConsensus(S.atlas.clauses, S.recIndex, S.atlas.features, cls, { maxFeatures: 10 });
+  $("#detailTitle").textContent = `Class: ${cls} — 1 Clean Threshold per Feature`;
+  if (!cons.rows.length) {
+    $("#detailBody").innerHTML = '<div class="muted">No features with threshold splits for this class.</div>';
+    return;
+  }
+  const rowsHtml = cons.rows.map((r) => `<tr>
+    <td><b>${esc(r.feature)}</b></td>
+    <td><span class="vrange for">${esc(r.conditionText)}</span></td>
+    <td><span class="vrange ag">${esc(r.oppositeText)}</span></td>
+    <td>${sparkSvg(r)}</td>
+    <td style="min-width:120px"><div style="display:flex;align-items:center;gap:6px"><div class="track" style="flex:1"><div class="fill" style="width:${r.strengthPct}%"></div></div><span class="muted" style="font-size:11px">${fmtNum(r.swing)}</span></div></td>
+  </tr>`).join("");
+
+  $("#detailBody").innerHTML = `<div style="overflow-x:auto"><table>
+    <thead><tr><th>Feature (1×)</th><th class="pos">Supports ${esc(cls)}</th><th class="neg">Pushes Away</th><th>Vote Curve</th><th>Vote Swing</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table></div>`;
+}
+
+function renderSim() {
+  const cls = S.classes[S.selCls];
+  const cons = ClauseWeave.buildFeatureConsensus(S.atlas.clauses, S.recIndex, S.atlas.features, cls, { maxFeatures: 6 });
+  const res = evalFull(S.fv);
+  const scoresHtml = S.classes.map((c, i) => `<span class="pill" style="border-color:${i===res.best?'var(--pos)':'var(--line)'};color:${i===res.best?'var(--pos)':'var(--mut)'}">${esc(c)}: ${fmtNum(res.scores[i])}</span>`).join(" ");
+  $("#simResult").innerHTML = `<div style="font-size:14px"><b>Live Prediction:</b> <span class="pos" style="font-weight:800">${esc(res.pred)}</span> &nbsp; ${scoresHtml}</div>`;
+
+  const inputsHtml = cons.rows.map((r) => {
+    const fObj = S.atlas.features.find((f) => f.name === r.feature) || { range: [0, 100] };
+    const lo = fObj.range ? fObj.range[0] : 0;
+    const hi = fObj.range ? fObj.range[1] : 100;
+    const step = (hi - lo) > 0 ? (hi - lo) / 100 : 0.1;
+    const val = S.fv[r.feature];
+    const sat = r.dir === "≥" ? val >= r.threshold : val < r.threshold;
+    return `<div class="simbox" style="border-color:${sat ? "#33502a" : "#5a2630"}">
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+        <b>${esc(r.feature)}</b>
+        <span class="${sat ? "pos" : "neg"}">${sat ? "✓ holds" : "✗ fails"} (${esc(r.conditionText)})</span>
+      </div>
+      <input type="range" data-feat="${esc(r.feature)}" min="${lo}" max="${hi}" step="${step}" value="${val}">
+      <div class="muted" style="font-size:11px;display:flex;justify-content:space-between"><span>${fmtNum(lo)}</span><b style="color:var(--fg)">${fmtNum(val)}</b><span>${fmtNum(hi)}</span></div>
+    </div>`;
+  }).join("");
+  $("#simInputs").innerHTML = inputsHtml;
+  document.querySelectorAll("#simInputs input[type=range]").forEach((sl) => {
+    sl.oninput = () => {
+      S.fv[sl.dataset.feat] = +sl.value;
+      renderSim();
+    };
+  });
+}
+
+function initAtlas(atlas, label) {
+  S.atlas = atlas;
+  S.classes = (atlas.model?.classes || []).map(String);
+  S.recIndex = ClauseWeave.buildReconstructionIndex(atlas.clauses || []);
+  S.selCls = 0;
+  S.fv = {};
+  (atlas.features || []).forEach((f) => {
+    const r = f.range || [0, 1];
+    S.fv[f.name] = (r[0] + r[1]) / 2;
+  });
+  $("#modelBadge").textContent = `${label} · ${S.classes.length} classes · ${(atlas.clauses || []).length} clauses`;
+  renderAllCards();
+  renderDetail();
+  renderSim();
+}
+
+function loadUrl(src) {
+  $("#modelBadge").textContent = "loading…";
+  fetch(src)
+    .then((r) => r.json())
+    .then((a) => initAtlas(a, src.replace(/^data\//, "").replace(/_atlas\.json$/, "")))
+    .catch(() => { $("#modelBadge").textContent = "failed to load " + src; });
+}
+
+$("#modelPick").onchange = (e) => loadUrl(e.target.value);
+$("#fileAtlas").onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => initAtlas(JSON.parse(r.result), f.name);
+  r.readAsText(f);
+};
+
+const paramSrc = new URLSearchParams(location.search).get("src") || "data/wustl_atlas.json";
+if ([...$("#modelPick").options].some((o) => o.value === paramSrc)) $("#modelPick").value = paramSrc;
+loadUrl(paramSrc);
+</script>
+</body>
+</html>
