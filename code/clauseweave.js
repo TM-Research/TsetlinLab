@@ -1,0 +1,503 @@
+/**
+ * ClauseWeave — Exact Symbolic Distillation, Deficit Stratification,
+ * Contrastive Counterfactual Search, and Four-Channel Transition Bridge
+ * for Tabular Tsetlin Machines (FPTM & TMU).
+ *
+ * Pure, DOM-free module shared by viewer.html and viewer_modular/.
+ */
+(function (root) {
+  "use strict";
+
+  function reconstructClause(clause) {
+    const byFeat = {};
+    const lits = clause.literals || [];
+    for (let i = 0; i < lits.length; i++) {
+      const l = lits[i];
+      const f = l.feature;
+      let g = byFeat[f];
+      if (!g) {
+        g = { feature: f, lb: -Infinity, ub: Infinity, rawCount: 0, impossible: false };
+        byFeat[f] = g;
+      }
+      g.rawCount++;
+      const t = Number(l.threshold);
+      if (l.operator === "≥" || l.geq === true) {
+        if (t > g.lb) g.lb = t;
+      } else {
+        if (t < g.ub) g.ub = t;
+      }
+    }
+    const feats = Object.keys(byFeat).sort();
+    let impossible = false;
+    let minBounds = 0;
+    for (let i = 0; i < feats.length; i++) {
+      const g = byFeat[feats[i]];
+      if (g.lb >= g.ub) {
+        g.impossible = true;
+        impossible = true;
+      }
+      if (g.lb > -Infinity) minBounds++;
+      if (g.ub < Infinity) minBounds++;
+    }
+    return { byFeat, feats, impossible, rawCount: lits.length, minBounds };
+  }
+
+  function buildReconstructionIndex(clauses) {
+    const map = {};
+    for (let i = 0; i < clauses.length; i++) {
+      const c = clauses[i];
+      map[c.id] = reconstructClause(c);
+    }
+    return map;
+  }
+
+  function computeDistillationStats(clauses, recIndex) {
+    let rawLiterals = 0;
+    let minBounds = 0;
+    let impossibleClauses = 0;
+    let totalFeats = 0;
+    for (let i = 0; i < clauses.length; i++) {
+      const c = clauses[i];
+      const rec = recIndex ? recIndex[c.id] : reconstructClause(c);
+      rawLiterals += rec.rawCount;
+      minBounds += rec.minBounds;
+      if (rec.impossible) impossibleClauses++;
+      totalFeats += rec.feats.length;
+    }
+    const reductionPct = rawLiterals > 0 ? (100 * (rawLiterals - minBounds)) / rawLiterals : 0;
+    const avgDistinctFeatures = clauses.length > 0 ? totalFeats / clauses.length : 0;
+    return {
+      numClauses: clauses.length,
+      rawLiterals,
+      minBounds,
+      reductionPct,
+      impossibleClauses,
+      avgDistinctFeatures,
+    };
+  }
+
+  function clauseDeficit(rec, fv) {
+    let d = 0;
+    const violatedFeats = [];
+    for (let i = 0; i < rec.feats.length; i++) {
+      const feat = rec.feats[i];
+      const g = rec.byFeat[feat];
+      const x = fv[feat];
+      if (g.impossible) {
+        d++;
+        violatedFeats.push({ feat, lb: g.lb, ub: g.ub, val: x, dir: "impossible", dist: Infinity });
+        continue;
+      }
+      const satLo = g.lb === -Infinity || x >= g.lb;
+      const satHi = g.ub === Infinity || x < g.ub;
+      if (!satLo || !satHi) {
+        d++;
+        const dir = !satLo ? "up" : "down";
+        const dist = !satLo ? g.lb - x : x - g.ub;
+        violatedFeats.push({ feat, lb: g.lb, ub: g.ub, val: x, dir, dist });
+      }
+    }
+    return { d, violatedFeats };
+  }
+
+  function computeDeficitProfile(clauses, recIndex, fv, res, clsLabel) {
+    const makeBucket = () => ({ count: 0, potentialWeight: 0, activeVote: 0 });
+    const strata = [0, 1, 2, 3, 4].map((d) => ({
+      d,
+      label: d === 4 ? "d≥4" : "d=" + d,
+      pos: makeBucket(),
+      neg: makeBucket(),
+    }));
+    const nearMissPos = [];
+    const nearMissNeg = [];
+
+    for (let i = 0; i < clauses.length; i++) {
+      const c = clauses[i];
+      if (String(c.class) !== String(clsLabel)) continue;
+      const rec = recIndex[c.id] || reconstructClause(c);
+      const { d, violatedFeats } = clauseDeficit(rec, fv);
+      const idx = d >= 4 ? 4 : d;
+      const isPos = c.polarity === "positive";
+      const bucket = isPos ? strata[idx].pos : strata[idx].neg;
+      const w = Number(c.clamp || 1);
+      const out = res.clauseOut && res.clauseOut[c.id] ? res.clauseOut[c.id].out : 0;
+      bucket.count++;
+      bucket.potentialWeight += w;
+      bucket.activeVote += out;
+
+      if (d === 1) {
+        const entry = { clause: c, rec, clamp: w, out, missing: violatedFeats[0] };
+        if (isPos) nearMissPos.push(entry);
+        else nearMissNeg.push(entry);
+      }
+    }
+
+    nearMissPos.sort((a, b) => b.clamp - a.clamp);
+    nearMissNeg.sort((a, b) => b.clamp - a.clamp);
+    return { clsLabel, strata, nearMissPos, nearMissNeg };
+  }
+
+  function fmtBound(v) {
+    if (!Number.isFinite(v)) return v > 0 ? "+∞" : "−∞";
+    return Number.isInteger(v) ? String(v) : String(+v.toPrecision(5));
+  }
+
+  function buildFeatureCandidates(featObj, curVal) {
+    const thrs = (featObj.thresholds || []).slice().sort((a, b) => a - b);
+    // deduplicate thresholds
+    const u = [];
+    for (let i = 0; i < thrs.length; i++) {
+      if (i === 0 || thrs[i] !== thrs[i - 1]) u.push(thrs[i]);
+    }
+    if (!u.length) return [];
+    const intervals = [];
+    const d0 = Math.max(1e-3, 0.05 * (Math.abs(u[0]) + 1));
+    const d1 = Math.max(1e-3, 0.05 * (Math.abs(u[u.length - 1]) + 1));
+    // Interval 0: (-inf, u[0])
+    intervals.push({ lo: -Infinity, hi: u[0], rep: u[0] - d0 });
+    for (let i = 0; i < u.length - 1; i++) {
+      intervals.push({ lo: u[i], hi: u[i + 1], rep: (u[i] + u[i + 1]) / 2 });
+    }
+    // Last interval: [u[last], +inf)
+    intervals.push({ lo: u[u.length - 1], hi: Infinity, rep: u[u.length - 1] + d1 });
+
+    // Pick closest point inside each interval to curVal (respecting < hi)
+    const span = Math.max(1e-6, (featObj.range && featObj.range[1] - featObj.range[0]) || (u[u.length - 1] - u[0]) || 1);
+    for (let i = 0; i < intervals.length; i++) {
+      const iv = intervals[i];
+      if (curVal >= iv.lo && curVal < iv.hi) {
+        iv.isCurrent = true;
+        iv.target = curVal;
+        iv.normDist = 0;
+      } else if (curVal < iv.lo) {
+        iv.isCurrent = false;
+        // Just inside [lo, hi)
+        const eps = iv.hi < Infinity ? Math.min(1e-4, (iv.hi - iv.lo) * 0.01) : 0;
+        iv.target = iv.lo + eps;
+        iv.normDist = Math.abs(iv.target - curVal) / span;
+      } else {
+        iv.isCurrent = false;
+        // Just below hi
+        const eps = Math.max(1e-4, Math.min(0.5, (iv.hi - (iv.lo > -Infinity ? iv.lo : iv.hi - 1)) * 0.02));
+        iv.target = iv.hi - eps;
+        iv.normDist = Math.abs(iv.target - curVal) / span;
+      }
+    }
+    return intervals;
+  }
+
+  function formatIntervalRange(feat, lo, hi) {
+    if (lo === -Infinity && hi === Infinity) return feat + " (any)";
+    if (lo === -Infinity) return feat + " < " + fmtBound(hi);
+    if (hi === Infinity) return feat + " ≥ " + fmtBound(lo);
+    return feat + " ∈ [" + fmtBound(lo) + ", " + fmtBound(hi) + ")";
+  }
+
+  /**
+   * Exact counterfactual search over thermometer equivalence intervals.
+   * Returns sorted list of verified counterfactual plans.
+   */
+  function findCounterfactuals(opts) {
+    const {
+      features,
+      evalFn,
+      fv,
+      res,
+      targetClsIdx = null, // null = flip to any other class
+      lockedFeats = new Set(),
+      maxPlans = 6,
+    } = opts;
+
+    const winIdx = res.predIdx;
+    const origScores = res.scores;
+    const ranked = origScores.map((v, k) => ({ k, v })).sort((a, b) => b.v - a.v);
+    const runnerIdx = ranked.find((x) => x.k !== winIdx)?.k ?? winIdx;
+    const foilIdx = targetClsIdx !== null && targetClsIdx !== winIdx ? targetClsIdx : runnerIdx;
+    const origGap = origScores[winIdx] - origScores[foilIdx];
+
+    const singleFlips = [];
+    const bestSensitivity = []; // per-feature best margin reduction
+
+    const fvTest = Object.assign({}, fv);
+
+    for (let fi = 0; fi < features.length; fi++) {
+      const fObj = features[fi];
+      const fname = fObj.name;
+      if (lockedFeats.has(fname)) continue;
+      if (!(fname in fv)) continue;
+
+      const curVal = fv[fname];
+      const intervals = buildFeatureCandidates(fObj, curVal);
+      if (!intervals.length) continue;
+
+      let bestMarginDrop = -Infinity;
+      let bestIv = null;
+      const flipRuns = [];
+      let curRun = null;
+
+      for (let ii = 0; ii < intervals.length; ii++) {
+        const iv = intervals[ii];
+        if (iv.isCurrent) {
+          if (curRun) {
+            flipRuns.push(curRun);
+            curRun = null;
+          }
+          continue;
+        }
+        fvTest[fname] = iv.rep;
+        const r1 = evalFn(fvTest, false);
+        const matchesTarget = targetClsIdx !== null ? r1.predIdx === targetClsIdx : r1.predIdx !== winIdx;
+        const newGap = r1.scores[winIdx] - r1.scores[foilIdx];
+        const marginDrop = origGap - newGap;
+        if (marginDrop > bestMarginDrop) {
+          bestMarginDrop = marginDrop;
+          bestIv = { iv, r1, newGap };
+        }
+        if (matchesTarget) {
+          if (!curRun) {
+            curRun = { lo: iv.lo, hi: iv.hi, bestIv: iv, newPred: r1.predIdx, newScores: r1.scores };
+          } else {
+            curRun.hi = iv.hi;
+            if (iv.normDist < curRun.bestIv.iv.normDist) {
+              curRun.bestIv = iv;
+              curRun.newPred = r1.predIdx;
+              curRun.newScores = r1.scores;
+            }
+          }
+        } else if (curRun) {
+          flipRuns.push(curRun);
+          curRun = null;
+        }
+      }
+      if (curRun) flipRuns.push(curRun);
+      fvTest[fname] = curVal;
+
+      if (bestIv && bestMarginDrop > 0) {
+        bestSensitivity.push({
+          fname,
+          fObj,
+          iv: bestIv.iv,
+          marginDrop,
+        });
+      }
+
+      for (let ri = 0; ri < flipRuns.length; ri++) {
+        const run = flipRuns[ri];
+        const editVal = run.bestIv.target;
+        // Re-verify exact editVal
+        fvTest[fname] = editVal;
+        const ver = evalFn(fvTest, false);
+        fvTest[fname] = curVal;
+        const ok = targetClsIdx !== null ? ver.predIdx === targetClsIdx : ver.predIdx !== winIdx;
+        if (ok) {
+          singleFlips.push({
+            k: 1,
+            normDist: run.bestIv.normDist,
+            newPredIdx: ver.predIdx,
+            newScores: ver.scores,
+            edits: [
+              {
+                feature: fname,
+                from: curVal,
+                to: editVal,
+                lo: run.lo,
+                hi: run.hi,
+                rangeText: formatIntervalRange(fname, run.lo, run.hi),
+              },
+            ],
+          });
+        }
+      }
+    }
+
+    singleFlips.sort((a, b) => a.normDist - b.normDist);
+    const plans = singleFlips.slice(0, maxPlans);
+
+    // If fewer than 2 single-feature plans, search 2-feature combinations among top sensitive features
+    if (plans.length < 2 && bestSensitivity.length >= 2) {
+      bestSensitivity.sort((a, b) => b.marginDrop - a.marginDrop);
+      const topSens = bestSensitivity.slice(0, 10);
+      const twoFlips = [];
+      for (let a = 0; a < topSens.length; a++) {
+        for (let b = a + 1; b < topSens.length; b++) {
+          const sa = topSens[a];
+          const sb = topSens[b];
+          fvTest[sa.fname] = sa.iv.target;
+          fvTest[sb.fname] = sb.iv.target;
+          const ver = evalFn(fvTest, false);
+          fvTest[sa.fname] = fv[sa.fname];
+          fvTest[sb.fname] = fv[sb.fname];
+          const ok = targetClsIdx !== null ? ver.predIdx === targetClsIdx : ver.predIdx !== winIdx;
+          if (ok) {
+            twoFlips.push({
+              k: 2,
+              normDist: sa.iv.normDist + sb.iv.normDist,
+              newPredIdx: ver.predIdx,
+              newScores: ver.scores,
+              edits: [
+                {
+                  feature: sa.fname,
+                  from: fv[sa.fname],
+                  to: sa.iv.target,
+                  lo: sa.iv.lo,
+                  hi: sa.iv.hi,
+                  rangeText: formatIntervalRange(sa.fname, sa.iv.lo, sa.iv.hi),
+                },
+                {
+                  feature: sb.fname,
+                  from: fv[sb.fname],
+                  to: sb.iv.target,
+                  lo: sb.iv.lo,
+                  hi: sb.iv.hi,
+                  rangeText: formatIntervalRange(sb.fname, sb.iv.lo, sb.iv.hi),
+                },
+              ],
+            });
+          }
+        }
+      }
+      twoFlips.sort((a, b) => a.normDist - b.normDist);
+      for (let i = 0; i < twoFlips.length && plans.length < maxPlans; i++) {
+        plans.push(twoFlips[i]);
+      }
+    }
+
+    // Greedy coordinate fallback (up to 4 features) if still 0 plans
+    if (plans.length === 0 && bestSensitivity.length > 0) {
+      bestSensitivity.sort((a, b) => b.marginDrop - a.marginDrop);
+      const greedyEdits = [];
+      let curFv = Object.assign({}, fv);
+      let curRes = res;
+      for (let step = 0; step < Math.min(4, bestSensitivity.length); step++) {
+        let bestStep = null;
+        for (let i = 0; i < Math.min(12, bestSensitivity.length); i++) {
+          const cand = bestSensitivity[i];
+          if (greedyEdits.some((e) => e.feature === cand.fname)) continue;
+          const prev = curFv[cand.fname];
+          curFv[cand.fname] = cand.iv.target;
+          const rNext = evalFn(curFv, false);
+          curFv[cand.fname] = prev;
+          const curGap = curRes.scores[winIdx] - curRes.scores[foilIdx];
+          const nextGap = rNext.scores[winIdx] - rNext.scores[foilIdx];
+          const drop = curGap - nextGap;
+          if (!bestStep || drop > bestStep.drop) {
+            bestStep = { cand, rNext, drop };
+          }
+        }
+        if (!bestStep || bestStep.drop <= 0) break;
+        const c = bestStep.cand;
+        curFv[c.fname] = c.iv.target;
+        curRes = bestStep.rNext;
+        greedyEdits.push({
+          feature: c.fname,
+          from: fv[c.fname],
+          to: c.iv.target,
+          lo: c.iv.lo,
+          hi: c.iv.hi,
+          rangeText: formatIntervalRange(c.fname, c.iv.lo, c.iv.hi),
+        });
+        const ok = targetClsIdx !== null ? curRes.predIdx === targetClsIdx : curRes.predIdx !== winIdx;
+        if (ok) {
+          plans.push({
+            k: greedyEdits.length,
+            normDist: greedyEdits.reduce((s, e) => s + Math.abs(e.to - e.from), 0),
+            newPredIdx: curRes.predIdx,
+            newScores: curRes.scores,
+            edits: greedyEdits,
+          });
+          break;
+        }
+      }
+    }
+
+    return plans;
+  }
+
+  /**
+   * Four-Channel Counterfactual Transition Bridge between factual (fvOrig, resOrig)
+   * and counterfactual (fvCf, resCf) on the factual winning class vs foil class.
+   */
+  function computeTransitionBridge(clauses, recIndex, fvOrig, resOrig, fvCf, resCf, winIdx, foilIdx, classes) {
+    const winLbl = classes[winIdx];
+    const foilLbl = classes[foilIdx];
+    const factualMargin = resOrig.scores[winIdx] - resOrig.scores[foilIdx];
+    const cfMargin = resCf.scores[winIdx] - resCf.scores[foilIdx];
+
+    const suppDeact = []; // winner + dropped
+    const oppIgnited = []; // winner - increased
+    const suppSide = []; // winner + increased
+    const oppSide = []; // winner - decreased
+    const foilGained = []; // foil net gain
+    const foilLost = []; // foil net loss
+
+    let oppIgnitedFromD1 = 0;
+
+    for (let i = 0; i < clauses.length; i++) {
+      const c = clauses[i];
+      const o0 = resOrig.clauseOut[c.id]?.out || 0;
+      const o1 = resCf.clauseOut[c.id]?.out || 0;
+      const diff = o1 - o0;
+      if (diff === 0) continue;
+
+      const rec = recIndex[c.id] || reconstructClause(c);
+      const d0 = clauseDeficit(rec, fvOrig).d;
+      const isPos = c.polarity === "positive";
+
+      if (String(c.class) === String(winLbl)) {
+        const item = { clause: c, o0, o1, diff, d0 };
+        if (isPos) {
+          if (diff < 0) suppDeact.push(item);
+          else suppSide.push(item);
+        } else {
+          if (diff > 0) {
+            oppIgnited.push(item);
+            if (d0 === 1) oppIgnitedFromD1++;
+          } else {
+            oppSide.push(item);
+          }
+        }
+      } else if (String(c.class) === String(foilLbl) && foilIdx !== winIdx) {
+        const netDiff = (isPos ? 1 : -1) * diff;
+        const item = { clause: c, o0, o1, diff: netDiff, d0 };
+        if (netDiff > 0) foilGained.push(item);
+        else foilLost.push(item);
+      }
+    }
+
+    const sumDiff = (arr) => arr.reduce((s, x) => s + x.diff, 0);
+    const suppDeactSum = sumDiff(suppDeact); // negative
+    const oppIgnitedSum = -sumDiff(oppIgnited); // negative impact on win score
+    const suppSideSum = sumDiff(suppSide); // positive
+    const oppSideSum = -sumDiff(oppSide); // positive impact on win score
+    const foilNetDelta = sumDiff(foilGained) + sumDiff(foilLost);
+
+    return {
+      winLbl,
+      foilLbl,
+      factualMargin,
+      cfMargin,
+      totalDelta: cfMargin - factualMargin,
+      winDelta: resCf.scores[winIdx] - resOrig.scores[winIdx],
+      foilDelta: foilNetDelta,
+      channels: {
+        suppDeact: { items: suppDeact, sum: suppDeactSum },
+        oppIgnited: { items: oppIgnited, sum: oppIgnitedSum, fromD1: oppIgnitedFromD1 },
+        suppSide: { items: suppSide, sum: suppSideSum },
+        oppSide: { items: oppSide, sum: oppSideSum },
+        foilShift: { gained: foilGained, lost: foilLost, sum: -foilNetDelta },
+      },
+    };
+  }
+
+  root.ClauseWeave = {
+    reconstructClause,
+    buildReconstructionIndex,
+    computeDistillationStats,
+    clauseDeficit,
+    computeDeficitProfile,
+    findCounterfactuals,
+    computeTransitionBridge,
+    fmtBound,
+    formatIntervalRange,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

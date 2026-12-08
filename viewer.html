@@ -481,6 +481,41 @@
   .explain-split{display:flex;flex-direction:column;gap:14px}
   #predListBox{max-height:42vh;min-width:0}      /* compact picker on top */
   #predDetail{min-width:0}                        /* full width, grows down */
+
+  /* ---- ClauseWeave interpretability enhancements ---- */
+  .cw-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:920px){ .cw-grid2{grid-template-columns:1fr} }
+  .cw-card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:8px}
+  .cw-card h4{margin:0 0 6px;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .cw-pill{font-size:10.5px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:1px 8px;color:var(--mut);font-weight:600}
+  .cw-pill.warn{border-color:#6b5426;background:#272011;color:var(--warn)}
+  .cw-pill.pos{border-color:#33502a;background:#16241a;color:var(--pos)}
+  .cw-pill.neg{border-color:#5a2630;background:#28141a;color:var(--neg)}
+  .cw-pill.acc{border-color:#33486e;background:#172136;color:var(--acc)}
+  .cw-strata{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  .cw-srow{display:grid;grid-template-columns:86px 1fr 1px 1fr;gap:6px;align-items:center;font-size:11.5px}
+  .cw-srow .slbl{color:var(--mut);font-weight:600}
+  .cw-srow.d1 .slbl{color:var(--warn)}
+  .cw-sbar-l{display:flex;justify-content:flex-end;align-items:center;gap:6px}
+  .cw-sbar-r{display:flex;justify-content:flex-start;align-items:center;gap:6px}
+  .cw-sfill{height:16px;border-radius:4px;min-width:2px;transition:width .35s}
+  .cw-sfill.neg{background:linear-gradient(90deg,#9e3b4e,var(--neg))}
+  .cw-sfill.pos{background:linear-gradient(90deg,var(--pos),#6ea854)}
+  .cw-sfill.d1neg{background:repeating-linear-gradient(45deg,#f7768e,#f7768e 4px,#802f3f 4px,#802f3f 8px)}
+  .cw-sfill.d1pos{background:repeating-linear-gradient(45deg,#9ece6a,#9ece6a 4px,#4a6a2a 4px,#4a6a2a 8px)}
+  .cw-srow.d1{background:rgba(224,175,104,.07);border-radius:6px;padding:3px 4px;border:1px dashed rgba(224,175,104,.35)}
+  .cw-cf-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .cw-cf-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 11px}
+  .cw-cf-item.active{border-color:var(--warn);background:#1f1c14}
+  .cw-cf-range{font-family:ui-monospace,monospace;font-size:12px;color:var(--warn);font-weight:700}
+  .cw-whatif-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:8px}
+  .cw-rail-ctrl{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:11.5px}
+  .cw-rail-ctrl.changed{border-color:var(--warn);background:#1e1b13}
+  .cw-rail-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px}
+  .cw-rail-head b{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cw-rail-ctrl input[type=range]{width:100%;accent-color:var(--acc)}
+  .cw-bridge-wrap{overflow-x:auto;margin-top:8px}
+  .cw-paoh-wrap{overflow-x:auto;margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px}
 </style>
 </head>
 <body>
@@ -858,6 +893,7 @@
      vanilla TM. The active kernel is chosen per loaded model. -->
 <script src="code/wasm/fptm.js"></script>
 <script src="code/wasm/tmu.js"></script>
+<script src="code/clauseweave.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -870,6 +906,8 @@ let CLAUSES = [];        // ATLAS.clauses
 let FEATURES = [];       // ATLAS.features
 let BITS = [];           // ATLAS.bits (legend)
 let ENGINE = null;       // compiled, DOM-free model (see buildEngine)
+let REC_INDEX = {};      // clause.id -> exact reconstructed intervals
+let DISTILL_STATS = null;// global symbolic distillation stats
 let PRED = null;         // {cols, rows, name, featCols:[{name,col}]}
 let COMP = null;         // computed results per row {pred:[idx], correct:[bool|null], nact:[int], capped}
 let ANIMATE = true;      // animate the decision-path flow (off if user prefers reduced motion)
@@ -1097,6 +1135,8 @@ function loadAtlas(obj, name){
       throw new Error('Not a valid model atlas (need model/metadata/features/clauses).');
     ATLAS = obj; CLAUSES = obj.clauses; FEATURES = obj.features; BITS = Array.isArray(obj.bits)?obj.bits:[];
     ENGINE = buildEngine(obj);            // JS engine: always built (metadata + fallback)
+    REC_INDEX = typeof ClauseWeave!=='undefined' ? ClauseWeave.buildReconstructionIndex(CLAUSES) : {};
+    DISTILL_STATS = typeof ClauseWeave!=='undefined' ? ClauseWeave.computeDistillationStats(CLAUSES, REC_INDEX) : null;
     WASM = null; ENGINE_KIND = 'js';
     clearErr();
     $('#drop').classList.add('hidden'); $('#app').classList.remove('hidden');
@@ -1183,7 +1223,13 @@ function renderOverview(){
   if(more) $('#ovMoreCls').onclick=()=>{ $('#ovCls').innerHTML=classes.map(c=>'<span class="chip">'+esc(c)+'</span>').join(''); $('#ovMoreCls').remove(); };
   const order=['binariser','numClasses','numClausesPerClass','numClauses','numLiterals','T','s','L','LF','epochs','weightedClauses','created'];
   const keys=order.filter(k=>k in md).concat(Object.keys(md).filter(k=>!order.includes(k)));
-  $('#ov-meta').innerHTML = keys.map(k=>'<div class="kv"><div class="k">'+esc(k)+'</div><div class="v">'+esc(String(md[k]))+'</div></div>').join('');
+  let metaHtml = keys.map(k=>'<div class="kv"><div class="k">'+esc(k)+'</div><div class="v">'+esc(String(md[k]))+'</div></div>').join('');
+  if(DISTILL_STATS){
+    metaHtml += '<div class="kv"><div class="k">interval reduction</div><div class="v" style="color:var(--pos)">'+DISTILL_STATS.rawLiterals+' → '+DISTILL_STATS.minBounds+' (−'+DISTILL_STATS.reductionPct.toFixed(1)+'%)</div></div>'+
+      '<div class="kv"><div class="k">avg distinct features/clause</div><div class="v">'+DISTILL_STATS.avgDistinctFeatures.toFixed(2)+'</div></div>'+
+      '<div class="kv"><div class="k">impossible clauses</div><div class="v" style="color:'+(DISTILL_STATS.impossibleClauses?'var(--warn)':'var(--pos)')+'">'+DISTILL_STATS.impossibleClauses+' / '+DISTILL_STATS.numClauses+'</div></div>';
+  }
+  $('#ov-meta').innerHTML = metaHtml;
 }
 
 // ---------------------------------------------------------------- features
@@ -3622,7 +3668,7 @@ function showSample(i, scrollToDetail){
   }
   html+='</div>';
 
-  // ---- why not the runner-up ----
+  // ---- STEP 6: why not the runner-up ----
   if(runner.k!==winIdx){
     const runLbl=classes[runner.k];
     const runPos=CLAUSES.filter(c=>String(c.class)===runLbl && c.polarity==='positive' && res.clauseOut[c.id].out>0)
@@ -3649,9 +3695,20 @@ function showSample(i, scrollToDetail){
     html+='</div>';
   }
 
+  // ---- STEP 7: ClauseWeave — Deficit Stratification, PAOH Strands & Contrastive Counterfactuals ----
+  if(typeof ClauseWeave!=='undefined'){
+    html+='<div class="step"><div class="num">7</div><h3>ClauseWeave: Near-Miss Stratification, Conjunction Strands &amp; Counterfactual Recourse</h3>';
+    html+='<div class="muted" style="font-size:12px;margin-bottom:6px">Exact interval-reconstructed reasoning: inspect how many rules sit <b>1 feature crossing away (d=1)</b>, explore multi-feature AND-conjunctions without clutter, and compute <b>exact minimal edits</b> that flip the prediction.</div>';
+    html+='<div id="cwRoot"></div>';
+    html+='</div>';
+  }
+
   const replay = ANIMATE ? ' <button class="linklike" id="replayFlow" title="play the flow again">▶ replay</button>' : '';
   $('#predDetail').classList.toggle('flow', ANIMATE);
   $('#predDetail').innerHTML='<h2>2) Decision path'+replay+'</h2>'+html;
+  if(typeof ClauseWeave!=='undefined' && $('#cwRoot')){
+    renderClauseWeaveSection($('#cwRoot'), fv, res, winIdx, runner.k, classes);
+  }
   // wire progressive-disclosure buttons
   if($('#moreFiredWin')) $('#moreFiredWin').onclick=()=>{ $('#firedRules').innerHTML=firedRulesHtml(firedWin, winLbl, classes); $('#moreFiredWin').remove(); wireFiredDrilldown('#firedRules', fv); };
   if($('#moreScores')) $('#moreScores').onclick=()=>{ $('#scoreBars').innerHTML=voteChartSvg(ranked, classes, winIdx, runner.k); $('#moreScores').remove(); wireFlowDrill(fv, res); };
@@ -3667,6 +3724,371 @@ function showSample(i, scrollToDetail){
   animateFlow();
   // bring the decision path into view when the user picks a sample
   if(scrollToDetail){ const d=$('#predDetail'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); }
+}
+
+// ===========================================================================
+//  CLAUSEWEAVE INTERPRETABILITY SECTION (Deficit Stratification, PAOH Strands,
+//  Exact Contrastive Counterfactuals & Four-Channel Transition Bridge)
+// ===========================================================================
+function renderClauseWeaveSection(root, fv, res, winIdx, runnerIdx, classes){
+  const cwState = {
+    focusCls: classes[winIdx],
+    metric: 'weight', // 'weight' | 'count'
+    targetClsIdx: null, // null = any other class
+    lockedFeats: new Set(),
+    fvCf: null,
+    resCf: null,
+    activePlanIdx: -1,
+  };
+
+  root.innerHTML =
+    '<div class="cw-grid2">'+
+      '<div class="cw-card" id="cwDeficitCard"></div>'+
+      '<div class="cw-card" id="cwCfCard"></div>'+
+    '</div>'+
+    '<div class="cw-card" id="cwBridgeCard" style="display:none"></div>'+
+    '<div class="cw-card" id="cwPaohCard"></div>'+
+    '<div class="cw-card" id="cwWhatIfCard"></div>';
+
+  function renderDeficit(){
+    const prof = ClauseWeave.computeDeficitProfile(CLAUSES, REC_INDEX, fv, res, cwState.focusCls);
+    const maxVal = Math.max(1, ...prof.strata.map(s => Math.max(
+      cwState.metric==='weight' ? s.pos.potentialWeight : s.pos.count,
+      cwState.metric==='weight' ? s.neg.potentialWeight : s.neg.count
+    )));
+    const d1Total = prof.strata[1].pos.count + prof.strata[1].neg.count;
+    const d1Wt = prof.strata[1].pos.potentialWeight + prof.strata[1].neg.potentialWeight;
+    const d0Net = prof.strata[0].pos.activeVote - prof.strata[0].neg.activeVote;
+
+    const clsOpts = classes.map(c => '<option value="'+esc(c)+'"'+(c===cwState.focusCls?' selected':'')+'>'+esc(c)+'</option>').join('');
+    let rowsHtml = prof.strata.map(s => {
+      const pv = cwState.metric==='weight' ? s.pos.potentialWeight : s.pos.count;
+      const nv = cwState.metric==='weight' ? s.neg.potentialWeight : s.neg.count;
+      const pw = Math.round(100 * pv / maxVal);
+      const nw = Math.round(100 * nv / maxVal);
+      const isD1 = s.d === 1;
+      const pTxt = cwState.metric==='weight' ? ('+'+fmtNum(pv)+' wt ('+s.pos.count+' cl)') : (s.pos.count+' cl');
+      const nTxt = cwState.metric==='weight' ? ('−'+fmtNum(nv)+' wt ('+s.neg.count+' cl)') : (s.neg.count+' cl');
+      return '<div class="cw-srow'+(isD1?' d1':'')+'">'+
+        '<div class="slbl" title="'+(isD1?'1-feature near-miss cocked triggers':'')+'"><span style="font-family:ui-monospace,monospace">'+s.label+'</span>'+(isD1?' ⚡':'')+'</div>'+
+        '<div class="cw-sbar-l"><span class="muted" style="font-size:10.5px">'+nTxt+'</span><div class="cw-sfill '+(isD1?'d1neg':'neg')+'" style="width:'+nw+'%"></div></div>'+
+        '<div style="background:var(--line);height:18px"></div>'+
+        '<div class="cw-sbar-r"><div class="cw-sfill '+(isD1?'d1pos':'pos')+'" style="width:'+pw+'%"></div><span class="muted" style="font-size:10.5px">'+pTxt+'</span></div>'+
+      '</div>';
+    }).join('');
+
+    const nmList = (arr, isPos) => arr.slice(0,5).map(e => {
+      const m = e.missing;
+      const hint = m ? (m.dir==='impossible' ? 'impossible bounds' : (m.dir==='up' ? (m.feat+' ≥ '+ClauseWeave.fmtBound(m.lb)) : (m.feat+' < '+ClauseWeave.fmtBound(m.ub)))) : '';
+      return '<div style="font-size:11.5px;padding:3px 0;border-bottom:1px solid var(--line)">'+
+        '<span class="'+(isPos?'pos':'neg')+'">'+(isPos?'+':'−')+fmtNum(e.clamp)+'</span> '+
+        '<b>'+esc(clauseName(e.clause))+'</b> · needs <code class="mono" style="color:var(--warn)">'+esc(hint)+'</code>'+
+        (m && Number.isFinite(m.val) ? ' <span class="muted">(now '+fmtNum(m.val)+')</span>' : '')+
+      '</div>';
+    }).join('') || '<div class="muted" style="font-size:11px">None</div>';
+
+    const card = root.querySelector('#cwDeficitCard');
+    card.innerHTML =
+      '<h4>Bipolar Deficit Stratification <span class="cw-pill warn">d=1 pool: '+d1Total+' cl ('+fmtNum(d1Wt)+' wt)</span> <span class="cw-pill acc">d=0 net: '+(d0Net>=0?'+':'')+fmtNum(d0Net)+'</span></h4>'+
+      '<div class="toolbar" style="margin:0 0 6px;gap:6px">'+
+        '<span class="lbl">class</span><select id="cwDefCls">'+clsOpts+'</select>'+
+        '<button class="btn" id="cwDefMetric" style="padding:3px 8px;font-size:11px">'+(cwState.metric==='weight'?'Showing: Vote Weight':'Showing: Clause Count')+'</button>'+
+      '</div>'+
+      '<div class="cw-strata">'+rowsHtml+'</div>'+
+      '<details style="margin-top:8px"><summary style="font-size:11.5px;cursor:pointer">Inspect d=1 Near-Miss "Cocked Triggers" ('+prof.nearMissNeg.length+' opposing, '+prof.nearMissPos.length+' supporting)</summary>'+
+        '<div style="margin-top:6px"><div class="neg" style="font-size:11px;font-weight:700">d=1 Opposing (−) — 1 crossing away from firing against '+esc(cwState.focusCls)+'</div>'+nmList(prof.nearMissNeg, false)+'</div>'+
+        '<div style="margin-top:6px"><div class="pos" style="font-size:11px;font-weight:700">d=1 Supporting (+) — 1 crossing away from supporting '+esc(cwState.focusCls)+'</div>'+nmList(prof.nearMissPos, true)+'</div>'+
+      '</details>';
+
+    card.querySelector('#cwDefCls').onchange = (e) => { cwState.focusCls = e.target.value; renderDeficit(); };
+    card.querySelector('#cwDefMetric').onclick = () => { cwState.metric = cwState.metric==='weight' ? 'count' : 'weight'; renderDeficit(); };
+  }
+
+  function renderCounterfactuals(){
+    const card = root.querySelector('#cwCfCard');
+    const foilOpts = '<option value="">Any other class (minimal flip)</option>'+
+      classes.map((c, idx) => idx===winIdx ? '' : '<option value="'+idx+'"'+(cwState.targetClsIdx===idx?' selected':'')+'>Flip to: '+esc(c)+'</option>').join('');
+
+    const plans = ClauseWeave.findCounterfactuals({
+      features: FEATURES,
+      evalFn: evalUnified,
+      fv,
+      res,
+      targetClsIdx: cwState.targetClsIdx,
+      lockedFeats: cwState.lockedFeats,
+      maxPlans: 5,
+    });
+
+    const plansHtml = plans.length ? plans.map((p, idx) => {
+      const edStr = p.edits.map(e => '<span class="cw-cf-range">'+esc(e.rangeText)+'</span> <span class="muted">(now '+fmtNum(e.from)+' → '+fmtNum(e.to)+')</span>').join(' &amp; ');
+      const isAct = cwState.activePlanIdx === idx;
+      return '<div class="cw-cf-item'+(isAct?' active':'')+'">'+
+        '<span class="cw-pill acc">'+p.k+'-feat</span>'+
+        '<div style="flex:1;min-width:180px">'+edStr+' <span class="muted">→ <b>'+esc(classes[p.newPredIdx])+'</b></span></div>'+
+        '<button class="btn cw-apply-cf" data-pidx="'+idx+'" style="padding:4px 9px;font-size:11px">'+(isAct?'Active ✓':'Inspect Cascade')+'</button>'+
+      '</div>';
+    }).join('') : '<div class="muted" style="font-size:12px">No counterfactual flip found under current feature locks (try unlocking features).</div>';
+
+    card.innerHTML =
+      '<h4>What Would Flip This? (Exact Recourse) <span class="cw-pill pos">100% Model-Exact</span></h4>'+
+      '<div class="toolbar" style="margin:0 0 6px;gap:6px">'+
+        '<select id="cwFoilSel">'+foilOpts+'</select>'+
+        (cwState.fvCf ? '<button class="btn" id="cwResetCf" style="padding:3px 8px;font-size:11px;border-color:var(--warn);color:var(--warn)">Reset What-If</button>' : '')+
+      '</div>'+
+      '<div class="cw-cf-list">'+plansHtml+'</div>'+
+      (cwState.lockedFeats.size ? '<div class="muted" style="font-size:11px;margin-top:6px">Locked (immutable): '+[...cwState.lockedFeats].map(f=>'<span class="chip">'+esc(f)+'</span>').join('')+'</div>' : '');
+
+    card.querySelector('#cwFoilSel').onchange = (e) => {
+      cwState.targetClsIdx = e.target.value === '' ? null : +e.target.value;
+      cwState.activePlanIdx = -1;
+      renderCounterfactuals();
+    };
+    if(card.querySelector('#cwResetCf')){
+      card.querySelector('#cwResetCf').onclick = () => {
+        cwState.fvCf = null; cwState.resCf = null; cwState.activePlanIdx = -1;
+        renderCounterfactuals(); renderBridge(); renderPaoh(); renderWhatIf();
+      };
+    }
+    card.querySelectorAll('.cw-apply-cf').forEach(btn => {
+      btn.onclick = () => {
+        const p = plans[+btn.dataset.pidx];
+        if(!p) return;
+        const nextFv = Object.assign({}, fv);
+        p.edits.forEach(e => { nextFv[e.feature] = e.to; });
+        cwState.fvCf = nextFv;
+        cwState.resCf = evalUnified(nextFv, true);
+        cwState.activePlanIdx = +btn.dataset.pidx;
+        renderCounterfactuals(); renderBridge(); renderPaoh(); renderWhatIf();
+      };
+    });
+  }
+
+  function renderBridge(){
+    const card = root.querySelector('#cwBridgeCard');
+    if(!cwState.fvCf || !cwState.resCf){
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = '';
+    const foilIdx = cwState.resCf.predIdx !== winIdx ? cwState.resCf.predIdx : (runnerIdx !== winIdx ? runnerIdx : winIdx);
+    const br = ClauseWeave.computeTransitionBridge(CLAUSES, REC_INDEX, fv, res, cwState.fvCf, cwState.resCf, winIdx, foilIdx, classes);
+    const ch = br.channels;
+    const flipped = cwState.resCf.predIdx !== winIdx;
+
+    // Build waterfall steps
+    const steps = [
+      { lbl: 'Factual Margin', val: br.factualMargin, kind: 'base', sub: classes[winIdx]+' vs '+classes[foilIdx] },
+      { lbl: 'Supporters Deactivated', val: ch.suppDeact.sum, kind: 'neg', sub: ch.suppDeact.items.length+' '+'clauses lost' },
+      { lbl: 'Opposers Ignited', val: ch.oppIgnited.sum, kind: 'neg', sub: ch.oppIgnited.items.length+' ignited ('+ch.oppIgnited.fromD1+' from d=1)' },
+      { lbl: 'Side-Effects (Net)', val: ch.suppSide.sum + ch.oppSide.sum, kind: 'side', sub: (ch.suppSide.items.length+ch.oppSide.items.length)+' counter-flips' },
+      { lbl: 'Foil Class Shift', val: ch.foilShift.sum, kind: ch.foilShift.sum<=0?'neg':'side', sub: classes[foilIdx]+' Δ '+fmtNum(br.foilDelta) },
+      { lbl: 'Counterfactual Margin', val: br.cfMargin, kind: 'end', sub: flipped?('Flipped → '+classes[cwState.resCf.predIdx]):'Not flipped' },
+    ];
+
+    const W = 700, H = 175, padL = 20, padR = 20, topY = 24, botY = 135;
+    let running = 0;
+    const pts = [];
+    for(let i=0;i<steps.length;i++){
+      const s = steps[i];
+      if(s.kind==='base'){ pts.push({ y0:0, y1:s.val, s }); running = s.val; }
+      else if(s.kind==='end'){ pts.push({ y0:0, y1:s.val, s }); }
+      else { pts.push({ y0:running, y1:running+s.val, s }); running += s.val; }
+    }
+    const maxAbs = Math.max(10, ...pts.flatMap(p => [Math.abs(p.y0), Math.abs(p.y1)]));
+    const midY = (topY + botY) / 2;
+    const scaleY = (v) => midY - (v / maxAbs) * ((botY - topY) / 2 - 8);
+    const colW = (W - padL - padR) / steps.length;
+
+    let svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:740px;height:auto;display:block">';
+    svg += '<line x1="'+padL+'" y1="'+midY+'" x2="'+(W-padR)+'" y2="'+midY+'" stroke="var(--mut)" stroke-dasharray="3 3" opacity="0.6"/>';
+    pts.forEach((p, idx) => {
+      const x = padL + idx * colW + 10;
+      const bw = colW - 20;
+      const yA = scaleY(p.y0), yB = scaleY(p.y1);
+      const yTop = Math.min(yA, yB), bh = Math.max(3, Math.abs(yB - yA));
+      const col = p.s.kind==='base' ? 'var(--acc)' : p.s.kind==='end' ? (flipped?'var(--neg)':'var(--pos)') : (p.s.val<0 ? 'var(--warn)' : '#4fd1c5');
+      svg += '<rect x="'+x+'" y="'+yTop+'" width="'+bw+'" height="'+bh+'" rx="4" fill="'+col+'" opacity="0.88"/>';
+      const valTxt = (p.s.kind==='base'||p.s.kind==='end') ? fmtNum(p.s.val) : ((p.s.val>=0?'+':'')+fmtNum(p.s.val));
+      svg += '<text x="'+(x+bw/2)+'" y="'+(yTop-5)+'" text-anchor="middle" fill="var(--fg)" font-size="11" font-weight="700">'+esc(valTxt)+'</text>';
+      svg += '<text x="'+(x+bw/2)+'" y="'+(botY+14)+'" text-anchor="middle" fill="var(--fg)" font-size="10" font-weight="600">'+esc(p.s.lbl)+'</text>';
+      svg += '<text x="'+(x+bw/2)+'" y="'+(botY+27)+'" text-anchor="middle" fill="var(--mut)" font-size="9">'+esc(p.s.sub)+'</text>';
+    });
+    svg += '</svg>';
+
+    card.innerHTML =
+      '<h4>Four-Channel Counterfactual Transition Bridge <span class="cw-pill '+(flipped?'neg':'acc')+'">Margin: '+fmtNum(br.factualMargin)+' → '+fmtNum(br.cfMargin)+' (Δ '+fmtNum(br.totalDelta)+')</span></h4>'+
+      '<div class="cw-bridge-wrap">'+svg+'</div>';
+  }
+
+  function renderPaoh(){
+    const card = root.querySelector('#cwPaohCard');
+    const winLbl = classes[winIdx];
+    const prof = ClauseWeave.computeDeficitProfile(CLAUSES, REC_INDEX, fv, res, winLbl);
+    const activePos = CLAUSES.filter(c => String(c.class)===winLbl && c.polarity==='positive' && (res.clauseOut[c.id]?.out||0)>0)
+      .map(c => ({ c, rec: REC_INDEX[c.id], d: ClauseWeave.clauseDeficit(REC_INDEX[c.id], fv).d, out: res.clauseOut[c.id].out }))
+      .sort((a,b) => b.out - a.out).slice(0, 7);
+    const activeNeg = CLAUSES.filter(c => String(c.class)===winLbl && c.polarity==='negative' && (res.clauseOut[c.id]?.out||0)>0)
+      .map(c => ({ c, rec: REC_INDEX[c.id], d: ClauseWeave.clauseDeficit(REC_INDEX[c.id], fv).d, out: res.clauseOut[c.id].out }))
+      .sort((a,b) => b.out - a.out).slice(0, 5);
+    const nmNeg = prof.nearMissNeg.slice(0, 5).map(e => ({ c: e.clause, rec: e.rec, d: 1, out: e.out, missing: e.missing }));
+    const strands = activePos.concat(activeNeg, nmNeg);
+
+    const featFreq = {};
+    strands.forEach(s => s.rec.feats.forEach(f => { featFreq[f] = (featFreq[f]||0)+1; }));
+    const feats = Object.keys(featFreq).sort((a,b) => featFreq[b]-featFreq[a]).slice(0, 11);
+
+    if(!feats.length || !strands.length){
+      card.innerHTML = '<h4>PAOH Parallel Conjunction Strands &amp; Feature Interval Rails</h4><div class="muted" style="font-size:12px">No active or d=1 strands for this class.</div>';
+      return;
+    }
+
+    const railX = 14, railW = 190, strandStartX = 250, strandGap = 32;
+    const topChamberY = 34, rowH = 26, rowsTop = 58;
+    const botChamberY = rowsTop + feats.length * rowH + 18;
+    const W = Math.max(580, strandStartX + strands.length * strandGap + 30);
+    const H = botChamberY + 34;
+
+    let svg = '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block">';
+    svg += '<text x="'+railX+'" y="20" fill="var(--mut)" font-size="10.5" font-weight="700">1. FEATURE INTERVAL RAILS</text>';
+    svg += '<text x="'+strandStartX+'" y="20" fill="var(--pos)" font-size="10.5" font-weight="700">2. SUPPORTING (+) &amp; NEAR-MISS STRANDS →</text>';
+    svg += '<text x="'+strandStartX+'" y="'+(H-8)+'" fill="var(--neg)" font-size="10.5" font-weight="700">3. OPPOSING (−) &amp; d=1 COCKED TRIGGERS</text>';
+
+    const fy = {};
+    feats.forEach((fname, fi) => {
+      const y = rowsTop + fi * rowH;
+      fy[fname] = y;
+      const fObj = FEATURES.find(f => f.name === fname) || { thresholds: [], range: [0, 1] };
+      const thrs = (fObj.thresholds || []).slice().sort((a,b) => a-b);
+      const lo = fObj.range ? fObj.range[0] : (thrs[0] ?? 0);
+      const hi = fObj.range ? fObj.range[1] : (thrs[thrs.length-1] ?? 1);
+      const span = Math.max(1e-6, hi - lo);
+      const xOf = (v) => railX + 85 + Math.max(0, Math.min(1, (v - lo) / span)) * (railW - 85);
+
+      let shortNm = fname.length > 12 ? fname.slice(0,11)+'…' : fname;
+      svg += '<text x="'+railX+'" y="'+(y+4)+'" fill="var(--fg)" font-size="10.5" font-weight="600">'+esc(shortNm)+'</text>';
+      // Horizontal guide line across PAOH
+      svg += '<line x1="'+(railX+85)+'" y1="'+y+'" x2="'+(W-12)+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/>';
+      // Threshold ticks
+      thrs.forEach(t => {
+        const tx = xOf(t);
+        svg += '<line x1="'+tx+'" y1="'+(y-4)+'" x2="'+tx+'" y2="'+(y+4)+'" stroke="var(--mut)" stroke-width="1" opacity="0.6"/>';
+      });
+      // Factual diamond
+      const xv = fv[fname];
+      if(Number.isFinite(xv)){
+        const cx = xOf(xv);
+        svg += '<polygon points="'+cx+','+(y-5)+' '+(cx+5)+','+y+' '+cx+','+(y+5)+' '+(cx-5)+','+y+'" fill="#fff"/>';
+        if(cwState.fvCf && Number.isFinite(cwState.fvCf[fname]) && cwState.fvCf[fname] !== xv){
+          const cx2 = xOf(cwState.fvCf[fname]);
+          svg += '<line x1="'+cx+'" y1="'+y+'" x2="'+cx2+'" y2="'+y+'" stroke="var(--warn)" stroke-width="2.5"/>';
+          svg += '<circle cx="'+cx2+'" cy="'+y+'" r="4" fill="var(--warn)"/>';
+        }
+      }
+    });
+
+    // Draw PAOH vertical strands
+    strands.forEach((s, si) => {
+      const sx = strandStartX + si * strandGap;
+      const isPos = s.c.polarity === 'positive';
+      const isD1 = s.d === 1;
+      const col = isD1 ? 'var(--warn)' : (isPos ? 'var(--pos)' : 'var(--neg)');
+      const ys = [];
+      feats.forEach(fn => { if(s.rec.byFeat[fn]) ys.push(fy[fn]); });
+      if(!ys.length) return;
+      const anchorY = isPos ? topChamberY : botChamberY;
+      const minY = Math.min(anchorY, ...ys), maxY = Math.max(anchorY, ...ys);
+
+      const condStr = s.rec.feats.map(fn => ClauseWeave.formatIntervalRange(fn, s.rec.byFeat[fn].lb, s.rec.byFeat[fn].ub)).join(' ∧ ');
+      svg += '<g class="cw-strand" style="cursor:pointer"><title>'+esc(clauseName(s.c))+' ('+(isPos?'+':'−')+fmtNum(s.c.clamp)+', d='+s.d+'):\n'+esc(condStr)+'</title>';
+      svg += '<line x1="'+sx+'" y1="'+minY+'" x2="'+sx+'" y2="'+maxY+'" stroke="'+col+'" stroke-width="'+(isD1?1.8:2.4)+'" '+(isD1?'stroke-dasharray="4 3"':'')+'/>';
+      // Anchor pill
+      svg += '<rect x="'+(sx-10)+'" y="'+(anchorY-8)+'" width="20" height="14" rx="4" fill="'+col+'" opacity="0.9"/>';
+      svg += '<text x="'+sx+'" y="'+(anchorY+2)+'" text-anchor="middle" fill="#0b0e16" font-size="9" font-weight="800">'+(isD1?'d=1':((isPos?'+':'−')+s.out))+'</text>';
+
+      feats.forEach(fn => {
+        const g = s.rec.byFeat[fn];
+        if(!g) return;
+        const y = fy[fn];
+        const x = fv[fn];
+        const sat = !g.impossible && (g.lb===-Infinity || x>=g.lb) && (g.ub===Infinity || x<g.ub);
+        if(sat){
+          svg += '<circle cx="'+sx+'" cy="'+y+'" r="4.5" fill="'+col+'"/>';
+        } else {
+          svg += '<circle cx="'+sx+'" cy="'+y+'" r="5" fill="var(--bg)" stroke="var(--warn)" stroke-width="2"/>';
+        }
+      });
+      svg += '</g>';
+    });
+
+    svg += '</svg>';
+    card.innerHTML =
+      '<h4>PAOH Parallel Conjunction Strands &amp; Feature Interval Rails <span class="cw-pill">● satisfied</span> <span class="cw-pill warn">○ violated (d=1 trigger)</span></h4>'+
+      '<div class="muted" style="font-size:11.5px">Vertical strands connect co-occurring AND-conditions with zero edge crossings. Hover any strand to read its exact interval bounds.</div>'+
+      '<div class="cw-paoh-wrap">'+svg+'</div>';
+  }
+
+  function renderWhatIf(){
+    const card = root.querySelector('#cwWhatIfCard');
+    // Pick top 8 features from active + d=1 clauses
+    const winLbl = classes[winIdx];
+    const featSet = new Set();
+    CLAUSES.filter(c => String(c.class)===winLbl && (res.clauseOut[c.id]?.out||0)>0).slice(0,8)
+      .forEach(c => (REC_INDEX[c.id]?.feats||[]).forEach(f => featSet.add(f)));
+    FEATURES.slice(0,8).forEach(f => featSet.add(f.name));
+    const topFeats = [...featSet].slice(0, 8);
+    const curFv = cwState.fvCf || fv;
+
+    const ctrls = topFeats.map(fname => {
+      const fObj = FEATURES.find(f => f.name===fname) || { range:[0,100], thresholds:[] };
+      const lo = fObj.range ? fObj.range[0] : 0;
+      const hi = fObj.range ? fObj.range[1] : 100;
+      const step = (hi - lo) > 0 ? (hi - lo) / 100 : 0.1;
+      const val = curFv[fname];
+      const changed = cwState.fvCf && val !== fv[fname];
+      const locked = cwState.lockedFeats.has(fname);
+      return '<div class="cw-rail-ctrl'+(changed?' changed':'')+'">'+
+        '<div class="cw-rail-head"><b>'+esc(fname)+'</b>'+
+          '<label style="font-size:10.5px;color:var(--mut);cursor:pointer"><input type="checkbox" class="cw-lock" data-feat="'+esc(fname)+'"'+(locked?' checked':'')+'> lock</label>'+
+        '</div>'+
+        '<input type="range" class="cw-slider" data-feat="'+esc(fname)+'" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+val+'">'+
+        '<div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut)">'+
+          '<span>orig: '+fmtNum(fv[fname])+'</span>'+
+          '<span style="color:'+(changed?'var(--warn)':'var(--fg)')+';font-weight:700">now: '+fmtNum(val)+'</span>'+
+        '</div>'+
+      '</div>';
+    }).join('');
+
+    const curRes = cwState.resCf || res;
+    card.innerHTML =
+      '<h4>Interactive What-If Feature Rails <span class="cw-pill '+(curRes.predIdx!==winIdx?'neg':'pos')+'">Live Prediction: '+esc(curRes.predLabel)+'</span></h4>'+
+      '<div class="muted" style="font-size:11.5px">Drag any slider to test hypothetical feature edits live, or lock immutable features before searching counterfactuals.</div>'+
+      '<div class="cw-whatif-grid">'+ctrls+'</div>';
+
+    card.querySelectorAll('.cw-lock').forEach(cb => {
+      cb.onchange = () => {
+        if(cb.checked) cwState.lockedFeats.add(cb.dataset.feat);
+        else cwState.lockedFeats.delete(cb.dataset.feat);
+        renderCounterfactuals();
+      };
+    });
+    card.querySelectorAll('.cw-slider').forEach(sl => {
+      sl.oninput = () => {
+        const nextFv = Object.assign({}, cwState.fvCf || fv);
+        nextFv[sl.dataset.feat] = +sl.value;
+        cwState.fvCf = nextFv;
+        cwState.resCf = evalUnified(nextFv, true);
+        cwState.activePlanIdx = -1;
+        renderBridge(); renderPaoh(); renderWhatIf();
+        if(root.querySelector('#cwCfCard')) renderCounterfactuals();
+      };
+    });
+  }
+
+  renderDeficit();
+  renderCounterfactuals();
+  renderBridge();
+  renderPaoh();
+  renderWhatIf();
 }
 
 // Count of readings the flow diagram references (winner + runner positive rules),

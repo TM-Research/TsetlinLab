@@ -10,6 +10,8 @@ const state = {
   atlas: null,
   features: [],
   clauses: [],
+  recIndex: {},
+  distill: null,
   engine: null,
   pred: null, // { cols, rows, featCols, actualIdx }
   comp: null, // computed over rows
@@ -333,6 +335,7 @@ function renderBehavior() {
       <div class="kpi"><div class="k">Active patterns</div><div class="v">${activeRules}</div></div>
       <div class="kpi"><div class="k">Average active per row</div><div class="v">${avgActive}</div></div>
       <div class="kpi"><div class="k">Never active</div><div class="v">${neverRules}</div></div>
+      ${state.distill ? `<div class="kpi"><div class="k">Interval reduction</div><div class="v" style="color:var(--pos)">−${state.distill.reductionPct.toFixed(1)}%</div></div>` : ""}
     </div>
     <div class="panel2">
       <h3 style="margin:0 0 6px">Most used features</h3>
@@ -458,9 +461,46 @@ function renderSampleExplain(i) {
 
   const whyLost = runner
     ? `<div class="section"><h3 style="margin:0 0 6px">Why ${esc(state.engine.classes[runner.k])} lost</h3>
-         <div class="muted">${esc(winner)} scored ${fmtNum(res.scores[winIdx])}; ${esc(state.engine.classes[runner.k])} scored ${fmtNum(runner.v)}.</div>
+         <div class="muted">${esc(winner)} scored ${fmtNum(res.scores[winIdx])}; ${esc(state.engine.classes[runner.k])} scored ${fmtNum(runner.v)} (margin ${fmtNum(res.scores[winIdx] - runner.v)}).</div>
        </div>`
     : "";
+
+  let deficitHtml = "";
+  let cfHtml = "";
+  let plans = [];
+  if (typeof ClauseWeave !== "undefined") {
+    const prof = ClauseWeave.computeDeficitProfile(state.atlas.clauses || [], state.recIndex, fv, res, winner);
+    const d1Tot = prof.strata[1].pos.count + prof.strata[1].neg.count;
+    const d1Wt = prof.strata[1].pos.potentialWeight + prof.strata[1].neg.potentialWeight;
+    deficitHtml = `
+      <div class="section">
+        <h3 style="margin:0 0 6px">Deficit Stratification (${esc(winner)}) <span class="cw-pill warn">d=1 near-miss: ${d1Tot} cl (${fmtNum(d1Wt)} wt)</span></h3>
+        ${prof.strata.map((s) => `
+          <div class="cw-srow ${s.d === 1 ? "d1" : ""}">
+            <div><b>${esc(s.label)}</b></div>
+            <div style="color:var(--pos)">+${fmtNum(s.pos.potentialWeight)} wt (${s.pos.count} cl)</div>
+            <div style="color:var(--neg)">−${fmtNum(s.neg.potentialWeight)} wt (${s.neg.count} cl)</div>
+          </div>`).join("")}
+      </div>`;
+
+    plans = ClauseWeave.findCounterfactuals({
+      features: state.features,
+      evalFn: evalSample,
+      fv,
+      res,
+      maxPlans: 4,
+    });
+    cfHtml = `
+      <div class="section">
+        <h3 style="margin:0 0 6px">What Would Flip This? <span class="cw-pill pos">Exact Recourse</span></h3>
+        ${plans.length ? plans.map((p, idx) => `
+          <div class="cw-cf-row">
+            <div><span class="cw-pill">${p.k}-feat</span> <b style="color:#e0af68">${p.edits.map((e) => esc(e.rangeText)).join(" &amp; ")}</b> <span class="muted">→ ${esc(state.engine.classes[p.newPredIdx])}</span></div>
+            <button class="btn cw-mod-apply" data-pidx="${idx}" style="padding:3px 8px;font-size:12px">Inspect Cascade</button>
+          </div>`).join("") : '<div class="muted">No 1–4 feature flip found.</div>'}
+        <div id="cwModBridge" style="margin-top:8px"></div>
+      </div>`;
+  }
 
   $("#sampleExplain").innerHTML = `
     <div class="outcome">
@@ -481,7 +521,33 @@ function renderSampleExplain(i) {
       ${scoreRows}
     </div>
     ${whyLost}
+    ${deficitHtml}
+    ${cfHtml}
   `;
+
+  if (plans.length) {
+    $("#sampleExplain").querySelectorAll(".cw-mod-apply").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = plans[+btn.dataset.pidx];
+        const fvCf = Object.assign({}, fv);
+        p.edits.forEach((e) => { fvCf[e.feature] = e.to; });
+        const resCf = evalSample(fvCf, true);
+        const foilIdx = resCf.predIdx !== winIdx ? resCf.predIdx : (runner ? runner.k : winIdx);
+        const br = ClauseWeave.computeTransitionBridge(state.atlas.clauses || [], state.recIndex, fv, res, fvCf, resCf, winIdx, foilIdx, state.engine.classes);
+        const ch = br.channels;
+        $("#cwModBridge").innerHTML = `
+          <div style="border-top:1px solid var(--line);padding-top:8px;font-size:12px">
+            <div><b>Four-Channel Cascade:</b> Margin ${fmtNum(br.factualMargin)} → <b style="color:var(--neg)">${fmtNum(br.cfMargin)}</b> (Δ ${fmtNum(br.totalDelta)})</div>
+            <div class="chips">
+              <span class="cw-pill neg">Supporters lost: ${fmtNum(ch.suppDeact.sum)} (${ch.suppDeact.items.length} cl)</span>
+              <span class="cw-pill warn">Opposers ignited: ${fmtNum(ch.oppIgnited.sum)} (${ch.oppIgnited.items.length} cl, ${ch.oppIgnited.fromD1} from d=1)</span>
+              <span class="cw-pill">Side-effects: ${fmtNum(ch.suppSide.sum + ch.oppSide.sum)}</span>
+              <span class="cw-pill">Foil shift: ${fmtNum(ch.foilShift.sum)}</span>
+            </div>
+          </div>`;
+      });
+    });
+  }
 }
 
 function renderWhy() {
@@ -524,6 +590,10 @@ function wireUI() {
         state.features = state.atlas.features || [];
         state.engine = buildEngine(state.atlas);
         state.clauses = state.engine.clauses;
+        if (typeof ClauseWeave !== "undefined") {
+          state.recIndex = ClauseWeave.buildReconstructionIndex(state.atlas.clauses || []);
+          state.distill = ClauseWeave.computeDistillationStats(state.atlas.clauses || [], state.recIndex);
+        }
         state.selectedClass = 0;
         setStatus(`Loaded model: ${state.engine.classes.length} classes, ${state.engine.clauses.length} patterns.`);
         renderAll();
@@ -580,6 +650,10 @@ function wireUI() {
         state.features = atlas.features || [];
         state.engine = buildEngine(atlas);
         state.clauses = state.engine.clauses;
+        if (typeof ClauseWeave !== "undefined") {
+          state.recIndex = ClauseWeave.buildReconstructionIndex(atlas.clauses || []);
+          state.distill = ClauseWeave.computeDistillationStats(atlas.clauses || [], state.recIndex);
+        }
         setStatus(`Loaded model: ${state.engine.classes.length} classes, ${state.engine.clauses.length} patterns.`);
         renderAll();
         if (csv) {
