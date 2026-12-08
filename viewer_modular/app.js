@@ -642,8 +642,10 @@ function renderAll() {
   clsSel.value = String(state.selectedClass);
 
   const gSel = $("#globalFocusClass");
-  gSel.innerHTML = state.engine.classes.map((c, i) => `<option value="${i}">${esc(c)}</option>`).join("");
-  gSel.value = String(state.selectedClass);
+  if (gSel) {
+    gSel.innerHTML = state.engine.classes.map((c, i) => `<option value="${i}">${esc(c)}</option>`).join("");
+    gSel.value = String(state.selectedClass);
+  }
 
   renderRepresentation();
   renderBehavior();
@@ -693,14 +695,16 @@ function wireUI() {
 
   $("#reprClass").addEventListener("change", (e) => {
     state.selectedClass = +e.target.value;
-    $("#globalFocusClass").value = String(state.selectedClass);
+    if ($("#globalFocusClass")) $("#globalFocusClass").value = String(state.selectedClass);
     renderRepresentation();
   });
-  $("#globalFocusClass").addEventListener("change", (e) => {
-    state.selectedClass = +e.target.value;
-    $("#reprClass").value = String(state.selectedClass);
-    renderRepresentation();
-  });
+  if ($("#globalFocusClass")) {
+    $("#globalFocusClass").addEventListener("change", (e) => {
+      state.selectedClass = +e.target.value;
+      $("#reprClass").value = String(state.selectedClass);
+      renderRepresentation();
+    });
+  }
 
   $$(".tabs button").forEach((b) => {
     b.addEventListener("click", () => {
