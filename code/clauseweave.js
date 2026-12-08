@@ -771,6 +771,121 @@
     };
   }
 
+  /**
+   * Collapse all clauses of a class onto each feature's thermometer intervals
+   * to find ONE clean, dominant split (or band) per feature — eliminating
+   * multi-threshold confusion while staying faithful to parallel TM voting.
+   */
+  function buildFeatureConsensus(clauses, recIndex, features, clsLabel, opts) {
+    const { maxFeatures = 8 } = opts || {};
+    const cRecs = [];
+    for (let i = 0; i < clauses.length; i++) {
+      const c = clauses[i];
+      if (String(c.class) !== String(clsLabel)) continue;
+      const rec = recIndex[c.id] || reconstructClause(c);
+      const valid = {};
+      rec.feats.forEach((f) => {
+        if (!rec.byFeat[f].impossible) valid[f] = rec.byFeat[f];
+      });
+      cRecs.push({
+        sign: c.polarity === "positive" ? 1 : -1,
+        w: Number(c.clamp || 1),
+        valid,
+      });
+    }
+
+    const rows = [];
+    for (let fi = 0; fi < features.length; fi++) {
+      const fObj = features[fi];
+      const fn = fObj.name;
+      const thrs = (fObj.thresholds || []).slice().sort((a, b) => a - b);
+      const u = [];
+      for (let i = 0; i < thrs.length; i++) {
+        if (i === 0 || thrs[i] !== thrs[i - 1]) u.push(thrs[i]);
+      }
+      if (!u.length) continue;
+
+      let totW = 0;
+      for (let ci = 0; ci < cRecs.length; ci++) {
+        if (cRecs[ci].valid[fn]) totW += cRecs[ci].w;
+      }
+      if (totW === 0) continue;
+
+      const ivs = [{ lo: -Infinity, hi: u[0], mid: u[0] - 1 }];
+      for (let i = 0; i < u.length - 1; i++) {
+        ivs.push({ lo: u[i], hi: u[i + 1], mid: (u[i] + u[i + 1]) / 2 });
+      }
+      ivs.push({ lo: u[u.length - 1], hi: Infinity, mid: u[u.length - 1] + 1 });
+
+      const vals = ivs.map((iv) => {
+        let s = 0;
+        for (let ci = 0; ci < cRecs.length; ci++) {
+          const g = cRecs[ci].valid[fn];
+          if (!g) continue;
+          if ((g.lb === -Infinity || iv.mid >= g.lb) && (g.ub === Infinity || iv.mid < g.ub)) {
+            s += cRecs[ci].sign * cRecs[ci].w;
+          }
+        }
+        return s;
+      });
+
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const swing = maxV - minV;
+      if (swing <= 0) continue;
+
+      // Best single threshold split (maximizes |mean_right - mean_left|)
+      let bestT = u[0];
+      let bestGain = -1;
+      let bestDir = "≥";
+      let bestLeft = 0;
+      let bestRight = 0;
+      for (let i = 0; i < u.length; i++) {
+        let sumL = 0;
+        for (let j = 0; j <= i; j++) sumL += vals[j];
+        let sumR = 0;
+        for (let j = i + 1; j < vals.length; j++) sumR += vals[j];
+        const meanL = sumL / (i + 1);
+        const meanR = sumR / (vals.length - i - 1);
+        const gain = Math.abs(meanR - meanL);
+        if (gain > bestGain) {
+          bestGain = gain;
+          bestT = u[i];
+          bestDir = meanR > meanL ? "≥" : "<";
+          bestLeft = meanL;
+          bestRight = meanR;
+        }
+      }
+
+      const conditionText = fn + " " + bestDir + " " + fmtBound(bestT);
+      const oppositeText = fn + " " + (bestDir === "≥" ? "<" : "≥") + " " + fmtBound(bestT);
+      rows.push({
+        feature: fn,
+        threshold: bestT,
+        dir: bestDir,
+        conditionText,
+        oppositeText,
+        swing,
+        gain: bestGain,
+        totW,
+        score: totW * bestGain,
+        forMean: bestDir === "≥" ? bestRight : bestLeft,
+        againstMean: bestDir === "≥" ? bestLeft : bestRight,
+        vals,
+        thresholds: u,
+      });
+    }
+
+    rows.sort((a, b) => b.score - a.score);
+    const top = rows.slice(0, maxFeatures);
+    const maxSwing = Math.max(1, ...top.map((r) => r.swing));
+    top.forEach((r) => {
+      r.strengthPct = Math.round((100 * r.swing) / maxSwing);
+    });
+
+    return { clsLabel, rows: top, totalFeaturesUsed: rows.length };
+  }
+
   root.ClauseWeave = {
     reconstructClause,
     buildReconstructionIndex,
@@ -782,6 +897,7 @@
     distillClassRules,
     summarizeClassModel,
     buildUnifiedLogicMatrix,
+    buildFeatureConsensus,
     fmtBound,
     formatIntervalRange,
   };

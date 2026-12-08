@@ -893,7 +893,7 @@
      vanilla TM. The active kernel is chosen per loaded model. -->
 <script src="code/wasm/fptm.js"></script>
 <script src="code/wasm/tmu.js"></script>
-<script src="code/clauseweave.js?v=4"></script>
+<script src="code/clauseweave.js?v=5"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -2384,10 +2384,39 @@ function renderThresholdOverview(){
 function renderDistilledPlaybookHtml(clsIdx){
   if(typeof ClauseWeave==='undefined' || !CLAUSES.length) return '';
   const cls = ENGINE.classes[clsIdx];
+  const cons = ClauseWeave.buildFeatureConsensus(CLAUSES, REC_INDEX, FEATURES, cls, { maxFeatures: 8 });
   const sum = ClauseWeave.summarizeClassModel(CLAUSES, REC_INDEX, cls, {
     clauseFire: (COMP && COMP.clauseFire) ? COMP.clauseFire : null,
     nSamples: (COMP && COMP.nSamples) ? COMP.nSamples : 0
   });
+
+  // 1-threshold-per-feature consensus table (DT-simple, no repeated features)
+  let consHtml = '';
+  if(cons.rows.length){
+    const top4 = cons.rows.slice(0, 4);
+    const singleRule = top4.map(r => '<span class="vrange for" style="font-size:12px">'+esc(r.conditionText)+'</span>').join(' <span class="muted" style="font-size:10.5px">AND</span> ');
+    const tRows = cons.rows.map(r =>
+      '<tr>'+
+        '<td style="font-weight:700;font-size:12px">'+esc(r.feature)+'</td>'+
+        '<td><span class="vrange for" style="font-size:11.5px">'+esc(r.conditionText)+'</span></td>'+
+        '<td><span class="vrange ag" style="font-size:11.5px">'+esc(r.oppositeText)+'</span></td>'+
+        '<td style="min-width:120px"><div style="display:flex;align-items:center;gap:6px"><div style="flex:1;height:8px;background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+r.strengthPct+'%;background:var(--acc)"></div></div><span class="muted" style="font-size:10.5px;width:36px;text-align:right">'+fmtNum(r.swing)+'</span></div></td>'+
+      '</tr>'
+    ).join('');
+
+    consHtml = '<div class="panel" style="margin-bottom:12px">'+
+      '<h2 style="margin-bottom:6px">What the Model Learned for '+esc(cls)+' — 1 Clean Rule per Feature</h2>'+
+      '<div class="muted" style="font-size:12px;margin-bottom:8px">A Tsetlin Machine trains many overlapping rules, so the same feature can appear with multiple thresholds. Below, all '+CLAUSES.filter(c=>String(c.class)===cls).length+' rules are collapsed onto each feature to show <b>one single clearest threshold per feature</b> (like a Decision Tree split, but evaluated in parallel).</div>'+
+      '<div style="background:var(--panel2);border:1px solid var(--pos);border-radius:8px;padding:10px 12px;margin-bottom:10px">'+
+        '<div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:5px">Combined Main Rule (Top '+top4.length+' Features)</div>'+
+        '<div style="line-height:1.9"><span class="pos" style="font-weight:800">IF </span>'+singleRule+' <span class="pos" style="font-weight:800">→ '+esc(cls)+'</span></div>'+
+      '</div>'+
+      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">'+
+        '<thead><tr><th style="text-align:left;font-size:11px;color:var(--mut)">Feature (1x)</th><th style="text-align:left;font-size:11px;color:var(--pos)">Supports '+esc(cls)+'</th><th style="text-align:left;font-size:11px;color:var(--neg)">Pushes Away</th><th style="text-align:left;font-size:11px;color:var(--mut)">Vote Swing</th></tr></thead>'+
+        '<tbody>'+tRows+'</tbody>'+
+      '</table></div>'+
+    '</div>';
+  }
   const renderList = (arr, isPos) => arr.length ? arr.map((b, idx) => {
     const condPills = b.coreConds.map(cd =>
       '<span class="vrange '+(isPos?'for':'ag')+'" style="font-size:11.5px">'+esc(cd.text)+'</span>'
@@ -2451,17 +2480,19 @@ function renderDistilledPlaybookHtml(clsIdx){
     '</details>';
   }
 
-  return '<div class="panel" style="margin-bottom:12px">'+
-    '<h2 style="margin-bottom:6px">What the Model Learned for '+esc(cls)+' (Summary)</h2>'+
-    '<div style="background:var(--panel2);border:1px solid var(--acc);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.5">'+
-      '<b style="color:var(--acc)">In plain words:</b> '+esc(sum.takeaway)+
+  return consHtml + '<details class="panel" style="margin-bottom:12px">'+
+    '<summary style="cursor:pointer;font-weight:700;font-size:12.5px">Detailed Sub-Rules &amp; Unified Logic Matrix ('+sum.totalSupportClauses+'+ / '+sum.totalOpposeClauses+'− rules)</summary>'+
+    '<div style="margin-top:10px">'+
+      '<div style="background:var(--panel2);border:1px solid var(--acc);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.5">'+
+        '<b style="color:var(--acc)">In plain words:</b> '+esc(sum.takeaway)+
+      '</div>'+
+      '<div class="cw-grid2">'+
+        '<div><div class="pos" style="font-size:12px;font-weight:700;margin-bottom:2px">Top Supporting Rules ('+sum.totalSupportClauses+' rules → 3 shown)</div>'+renderList(sum.topSupport, true)+'</div>'+
+        '<div><div class="neg" style="font-size:12px;font-weight:700;margin-bottom:2px">Top Opposing Rules ('+sum.totalOpposeClauses+' rules → 2 shown)</div>'+renderList(sum.topOppose, false)+'</div>'+
+      '</div>'+
+      matrixHtml+
     '</div>'+
-    '<div class="cw-grid2">'+
-      '<div><div class="pos" style="font-size:12px;font-weight:700;margin-bottom:2px">Top Supporting Rules ('+sum.totalSupportClauses+' rules → 3 shown)</div>'+renderList(sum.topSupport, true)+'</div>'+
-      '<div><div class="neg" style="font-size:12px;font-weight:700;margin-bottom:2px">Top Opposing Rules ('+sum.totalOpposeClauses+' rules → 2 shown)</div>'+renderList(sum.topOppose, false)+'</div>'+
-    '</div>'+
-    matrixHtml+
-  '</div>';
+  '</details>';
 }
 
 function renderGlobal(){

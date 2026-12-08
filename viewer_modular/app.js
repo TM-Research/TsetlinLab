@@ -274,11 +274,39 @@ function renderRepresentation() {
   let playbookHtml = "";
   let takeawayHtml = "";
   if (typeof ClauseWeave !== "undefined") {
+    const cons = ClauseWeave.buildFeatureConsensus(state.atlas.clauses || [], state.recIndex, state.features, cls, { maxFeatures: 8 });
     const sum = ClauseWeave.summarizeClassModel(state.atlas.clauses || [], state.recIndex, cls, {
       clauseFire: state.comp?.clauseFire || null,
       nSamples: state.comp?.nSamples || 0,
     });
-    takeawayHtml = `<div class="muted" style="margin-top:6px;color:var(--fg)"><b>In plain words:</b> ${esc(sum.takeaway)}</div>`;
+    const top4 = cons.rows.slice(0, 4);
+    const singleRuleHtml = top4.length
+      ? `<div style="margin-top:8px;line-height:1.9"><b style="color:var(--pos)">IF </b>${top4.map((r) => `<span class="chip" style="color:var(--fg);border-color:#33502a;background:#16241a">${esc(r.conditionText)}</span>`).join(" <b>AND</b> ")} <b style="color:var(--pos)">→ ${esc(cls)}</b></div>`
+      : "";
+    takeawayHtml = `<div class="muted" style="margin-top:6px;color:var(--fg)">Every feature below appears <b>once</b> with its single clearest threshold (collapsing all overlapping rules).</div>${singleRuleHtml}`;
+
+    const consTableHtml = cons.rows.length
+      ? `<div class="section" style="margin-bottom:12px">
+          <h3 style="margin:0 0 6px">1 Clean Threshold per Feature (DT-Simple, Parallel Voting)</h3>
+          <div style="overflow-x:auto">
+            <table>
+              <thead><tr><th>Feature (1x)</th><th style="color:var(--pos)">Supports ${esc(cls)}</th><th style="color:var(--neg)">Pushes Away</th><th>Vote Swing</th></tr></thead>
+              <tbody>
+                ${cons.rows
+                  .map(
+                    (r) => `<tr>
+                      <td><b>${esc(r.feature)}</b></td>
+                      <td style="color:var(--pos)">${esc(r.conditionText)}</td>
+                      <td style="color:var(--neg)">${esc(r.oppositeText)}</td>
+                      <td><div style="display:flex;align-items:center;gap:6px"><div class="track" style="width:90px;height:8px"><div class="fill" style="width:${r.strengthPct}%"></div></div><span class="muted">${fmtNum(r.swing)}</span></div></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>`
+      : "";
     const ruleCards = (arr, isPos) =>
       arr.length
         ? arr
@@ -325,17 +353,21 @@ function renderRepresentation() {
       </details>` : "";
 
     playbookHtml = `
-      <div class="repr-grid">
-        <div class="lane pos">
-          <h3>Top Supporting Rules (${sum.totalSupportClauses} rules → ${sum.topSupport.length} shown)</h3>
-          ${ruleCards(sum.topSupport, true)}
+      ${consTableHtml}
+      <details class="section">
+        <summary style="cursor:pointer;font-weight:700">Detailed Sub-Rules &amp; Unified Logic Matrix (${sum.totalSupportClauses}+ / ${sum.totalOpposeClauses}− rules)</summary>
+        <div class="repr-grid" style="margin-top:10px">
+          <div class="lane pos">
+            <h3>Top Supporting Rules (${sum.totalSupportClauses} rules → ${sum.topSupport.length} shown)</h3>
+            ${ruleCards(sum.topSupport, true)}
+          </div>
+          <div class="lane neg">
+            <h3>Top Opposing Rules (${sum.totalOpposeClauses} rules → ${sum.topOppose.length} shown)</h3>
+            ${ruleCards(sum.topOppose, false)}
+          </div>
         </div>
-        <div class="lane neg">
-          <h3>Top Opposing Rules (${sum.totalOpposeClauses} rules → ${sum.topOppose.length} shown)</h3>
-          ${ruleCards(sum.topOppose, false)}
-        </div>
-      </div>
-      ${matrixHtml}`;
+        ${matrixHtml}
+      </details>`;
   } else {
     const concept = (x) =>
       `<div class="concept">
