@@ -537,22 +537,21 @@
     <div style="font-size:15px;margin-bottom:6px">Drop a <code>*_atlas.json</code> here</div>
     <div>…or use the <b>Load atlas JSON</b> button. Optionally also drop a <code>*_predictions.csv</code> of samples —
       the viewer re-runs the model in your browser and explains each one.</div>
-    <div style="margin-top:14px;font-size:12px">Generate them with: <code class="mono">python -m paper_2.atlas results/&lt;ds&gt;/models/model.pkl --dataset &lt;ds&gt; -o ds_atlas.json --csv ds_predictions.csv</code></div>
   </div>
 
   <div id="app" class="hidden">
     <div class="tabs" id="tabs">
       <button data-tab="overview" class="on">Overview</button>
-      <button data-tab="features">Features</button>
-      <button data-tab="bits">Bits</button>
-      <button data-tab="encoding">Encoding</button>
-      <button data-tab="clauses">Rules</button>
-      <button data-tab="global">Learned Representation</button>
-      <button data-tab="links">Feature Teams</button>
-      <button data-tab="constellation">Feature Constellation</button>
-      <button data-tab="thrconst">Threshold Constellation</button>
-      <button data-tab="activity">Model Behavior</button>
+      <button data-tab="global">What Model Learned</button>
       <button data-tab="predictions">Why This Prediction</button>
+      <button data-tab="clauses">Rules</button>
+      <button data-tab="encoding">Encoding</button>
+      <button data-tab="features" class="hidden">Features</button>
+      <button data-tab="bits" class="hidden">Bits</button>
+      <button data-tab="links" class="hidden">Feature Teams</button>
+      <button data-tab="constellation" class="hidden">Feature Constellation</button>
+      <button data-tab="thrconst" class="hidden">Threshold Constellation</button>
+      <button data-tab="activity" class="hidden">Model Behavior</button>
     </div>
 
     <!-- OVERVIEW -->
@@ -1141,7 +1140,6 @@ function loadAtlas(obj, name){
     clearErr();
     $('#drop').classList.add('hidden'); $('#app').classList.remove('hidden');
     setSrcName(name, obj);
-    $$('#tabs button[data-tab="bits"]').forEach(b=>b.classList.toggle('hidden', BITS.length===0));
     renderOverview(); renderFeatures(); renderBits(); setupEncoding(); setupClauses(); setupLearn(); setupGlobal(); setupLinks(); setupConstellation(); setupThrConst(); setupTrees(); renderLearn(); renderGlobal(); renderLinks(); renderConstellation(); renderThrConst(); renderTrees(); renderActivityStatic();
     if(PRED){ recompute(); } else { maybeSwitchPredTab(); }
     // try to bring up a WASM engine in the background; on success it becomes

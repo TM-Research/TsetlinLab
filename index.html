@@ -52,105 +52,37 @@
       <th class="colhdr"><span class="b">GLADE + FPTM</span><span class="s">gap-aware binariser + Fuzzy-Pattern TM</span></th>
       <th class="colhdr"><span class="b">GLADE + TMU</span><span class="s">GLADE bits + vanilla TM engine</span></th>
       <th class="colhdr"><span class="b">TMU + TMU</span><span class="s">standard binariser + vanilla TM</span></th>
-      <th class="colhdr"><span class="b">GLADE + FPTM (same-bit fix)</span><span class="s">Tsetlin_contradiction_fix.jl — 0 same-bit; thermometer remain</span></th>
-      <th class="colhdr"><span class="b">FPTM (perara, base)</span><span class="s">perara/Tsetlin.jl, contradiction guard off — has impossible</span></th>
+      <th class="colhdr"><span class="b">GLADE + FPTM (same-bit fix)</span><span class="s">0 same-bit contradictions</span></th>
     </tr></thead>
     <tbody>
-    <tr><th>WUSTL-EHMS-2020</th><td class="win"><div class="acc">94.24%</div><div class="sub">F1 0.774 · 256 bits</div><a class="vr" href="viewer.html?src=data/wustl_atlas.json&csv=data/wustl_predictions.csv">view rules →</a></td><td class=""><div class="acc">92.43%</div><div class="sub">F1 0.727 · 256 bits</div><a class="vr" href="viewer.html?src=data/gladetmu_wustl_atlas.json&csv=data/gladetmu_wustl_predictions.csv">view rules →</a></td><td class=""><div class="acc">92.86%</div><div class="sub">F1 0.76 · 313 bits</div><a class="vr" href="viewer.html?src=data/tmu_wustl_atlas.json&csv=data/tmu_wustl_predictions.csv">view rules →</a></td><td class=""><div class="acc">93.72%</div><div class="sub">F1 0.765 · 256 bits · <b style="color:#9ece6a">0 same-bit</b> · <b style="color:#e0af68">156 thermo</b></div><a class="vr" href="viewer.html?src=data/cf_wustl_atlas.json&csv=data/cf_wustl_predictions.csv">view rules →</a></td><td class=""><div class="acc">93.69%</div><div class="sub">F1 0.781 · 256 bits · <b style="color:#f7768e">61 impossible</b></div><a class="vr" href="viewer.html?src=data/perara_wustl_atlas.json&csv=data/perara_wustl_predictions.csv">view rules →</a></td></tr>
-<tr><th>NSL-KDD</th><td class="win"><div class="acc">99.51%</div><div class="sub">F1 0.936 · 253 bits</div><a class="vr" href="viewer.html?src=data/nslkdd_atlas.json&csv=data/nslkdd_predictions.csv">view rules →</a></td><td class=""><div class="acc">99.41%</div><div class="sub">F1 0.927 · 253 bits</div><a class="vr" href="viewer.html?src=data/gladetmu_nslkdd_atlas.json&csv=data/gladetmu_nslkdd_predictions.csv">view rules →</a></td><td class=""><div class="acc">99.32%</div><div class="sub">F1 0.917 · 472 bits</div><a class="vr" href="viewer.html?src=data/tmu_nslkdd_atlas.json&csv=data/tmu_nslkdd_predictions.csv">view rules →</a></td><td class=""><div class="acc">99.47%</div><div class="sub">F1 0.915 · 253 bits · <b style="color:#9ece6a">0 same-bit</b> · <b style="color:#e0af68">101 thermo</b></div><a class="vr" href="viewer.html?src=data/cf_nslkdd_atlas.json&csv=data/cf_nslkdd_predictions.csv">view rules →</a></td><td class=""><div class="acc">99.48%</div><div class="sub">F1 0.915 · 253 bits · <b style="color:#f7768e">48 impossible</b></div><a class="vr" href="viewer.html?src=data/perara_nslkdd_atlas.json&csv=data/perara_nslkdd_predictions.csv">view rules →</a></td></tr>
-<tr><th>TON_IoT</th><td class="win"><div class="acc">97.08%</div><div class="sub">F1 0.941 · 122 bits</div><a class="vr" href="viewer.html?src=data/ton_iot_atlas.json&csv=data/ton_iot_predictions.csv">view rules →</a></td><td class=""><div class="acc">96.61%</div><div class="sub">F1 0.935 · 122 bits</div><a class="vr" href="viewer.html?src=data/gladetmu_ton_iot_atlas.json&csv=data/gladetmu_ton_iot_predictions.csv">view rules →</a></td><td class=""><div class="acc">83.03%</div><div class="sub">F1 0.769 · 186 bits</div><a class="vr" href="viewer.html?src=data/tmu_ton_iot_atlas.json&csv=data/tmu_ton_iot_predictions.csv">view rules →</a></td><td class=""><div class="acc">96.91%</div><div class="sub">F1 0.937 · 122 bits · <b style="color:#9ece6a">0 same-bit</b> · <b style="color:#e0af68">236 thermo</b></div><a class="vr" href="viewer.html?src=data/cf_ton_iot_atlas.json&csv=data/cf_ton_iot_predictions.csv">view rules →</a></td><td class=""><div class="acc">96.97%</div><div class="sub">F1 0.940 · 122 bits · <b style="color:#f7768e">91 impossible</b></div><a class="vr" href="viewer.html?src=data/perara_ton_iot_atlas.json&csv=data/perara_ton_iot_predictions.csv">view rules →</a></td></tr>
-<tr><th>MedSec-25</th><td class="win"><div class="acc">97.06%</div><div class="sub">F1 0.87 · 351 bits</div><a class="vr" href="viewer.html?src=data/medsec_atlas.json&csv=data/medsec_predictions.csv">view rules →</a></td><td class=""><div class="acc">96.77%</div><div class="sub">F1 0.858 · 351 bits</div><a class="vr" href="viewer.html?src=data/gladetmu_medsec_atlas.json&csv=data/gladetmu_medsec_predictions.csv">view rules →</a></td><td class=""><div class="acc">87.38%</div><div class="sub">F1 0.685 · 698 bits</div><a class="vr" href="viewer.html?src=data/tmu_medsec_atlas.json&csv=data/tmu_medsec_predictions.csv">view rules →</a></td><td class=""><div class="acc">97.01%</div><div class="sub">F1 0.870 · 351 bits · <b style="color:#9ece6a">0 same-bit</b> · <b style="color:#e0af68">17 thermo</b></div><a class="vr" href="viewer.html?src=data/cf_medsec_atlas.json&csv=data/cf_medsec_predictions.csv">view rules →</a></td><td class=""><div class="acc">96.92%</div><div class="sub">F1 0.862 · 351 bits · <b style="color:#f7768e">5 impossible</b></div><a class="vr" href="viewer.html?src=data/perara_medsec_atlas.json&csv=data/perara_medsec_predictions.csv">view rules →</a></td></tr>
-
+    <tr><th>WUSTL-EHMS-2020</th><td class="win"><div class="acc">94.24%</div><div class="sub">F1 0.774 · 256 bits</div><a class="vr" href="viewer.html?src=data/wustl_atlas.json&csv=data/wustl_predictions.csv">view rules →</a></td><td class=""><div class="acc">92.43%</div><div class="sub">F1 0.727 · 256 bits</div><a class="vr" href="viewer.html?src=data/gladetmu_wustl_atlas.json&csv=data/gladetmu_wustl_predictions.csv">view rules →</a></td><td class=""><div class="acc">92.86%</div><div class="sub">F1 0.76 · 313 bits</div><a class="vr" href="viewer.html?src=data/tmu_wustl_atlas.json&csv=data/tmu_wustl_predictions.csv">view rules →</a></td><td class=""><div class="acc">93.72%</div><div class="sub">F1 0.765 · 256 bits · <b style="color:#9ece6a">0 same-bit</b></div><a class="vr" href="viewer.html?src=data/cf_wustl_atlas.json&csv=data/cf_wustl_predictions.csv">view rules →</a></td></tr>
+    <tr><th>NSL-KDD</th><td class="win"><div class="acc">99.51%</div><div class="sub">F1 0.936 · 253 bits</div><a class="vr" href="viewer.html?src=data/nslkdd_atlas.json&csv=data/nslkdd_predictions.csv">view rules →</a></td><td class=""><div class="acc">99.41%</div><div class="sub">F1 0.927 · 253 bits</div><a class="vr" href="viewer.html?src=data/gladetmu_nslkdd_atlas.json&csv=data/gladetmu_nslkdd_predictions.csv">view rules →</a></td><td class=""><div class="acc">99.32%</div><div class="sub">F1 0.917 · 472 bits</div><a class="vr" href="viewer.html?src=data/tmu_nslkdd_atlas.json&csv=data/tmu_nslkdd_predictions.csv">view rules →</a></td><td class=""><div class="acc">99.47%</div><div class="sub">F1 0.915 · 253 bits · <b style="color:#9ece6a">0 same-bit</b></div><a class="vr" href="viewer.html?src=data/cf_nslkdd_atlas.json&csv=data/cf_nslkdd_predictions.csv">view rules →</a></td></tr>
+    <tr><th>TON_IoT</th><td class="win"><div class="acc">97.08%</div><div class="sub">F1 0.941 · 122 bits</div><a class="vr" href="viewer.html?src=data/ton_iot_atlas.json&csv=data/ton_iot_predictions.csv">view rules →</a></td><td class=""><div class="acc">96.61%</div><div class="sub">F1 0.935 · 122 bits</div><a class="vr" href="viewer.html?src=data/gladetmu_ton_iot_atlas.json&csv=data/gladetmu_ton_iot_predictions.csv">view rules →</a></td><td class=""><div class="acc">83.03%</div><div class="sub">F1 0.769 · 186 bits</div><a class="vr" href="viewer.html?src=data/tmu_ton_iot_atlas.json&csv=data/tmu_ton_iot_predictions.csv">view rules →</a></td><td class=""><div class="acc">96.91%</div><div class="sub">F1 0.937 · 122 bits · <b style="color:#9ece6a">0 same-bit</b></div><a class="vr" href="viewer.html?src=data/cf_ton_iot_atlas.json&csv=data/cf_ton_iot_predictions.csv">view rules →</a></td></tr>
+    <tr><th>MedSec-25</th><td class="win"><div class="acc">97.06%</div><div class="sub">F1 0.87 · 351 bits</div><a class="vr" href="viewer.html?src=data/medsec_atlas.json&csv=data/medsec_predictions.csv">view rules →</a></td><td class=""><div class="acc">96.77%</div><div class="sub">F1 0.858 · 351 bits</div><a class="vr" href="viewer.html?src=data/gladetmu_medsec_atlas.json&csv=data/gladetmu_medsec_predictions.csv">view rules →</a></td><td class=""><div class="acc">87.38%</div><div class="sub">F1 0.685 · 698 bits</div><a class="vr" href="viewer.html?src=data/tmu_medsec_atlas.json&csv=data/tmu_medsec_predictions.csv">view rules →</a></td><td class=""><div class="acc">97.01%</div><div class="sub">F1 0.870 · 351 bits · <b style="color:#9ece6a">0 same-bit</b></div><a class="vr" href="viewer.html?src=data/cf_medsec_atlas.json&csv=data/cf_medsec_predictions.csv">view rules →</a></td></tr>
     </tbody>
   </table>
-  <div class="note">Same train/test split per dataset; per-dataset config matched across engines. <b>The binariser is decisive on hard datasets</b>: holding the engine fixed, GLADE bits lift TON_IoT from 83.0% → 96.6% and MedSec from 87.4% → 96.8% — with fewer bits. Click any cell's <b>view rules</b> to open that exact model and inspect its clauses, encoding and per-sample decision paths. The last two columns isolate the contradiction question. <b>FPTM (perara, base)</b> is <a href="https://github.com/perara/Tsetlin.jl">github.com/perara/Tsetlin.jl</a> with its guard off (self-contradicting rules present). <b>GLADE + FPTM (same-bit fix)</b> is <code>Tsetlin_contradiction_fix.jl</code>, which removes every <b style="color:#9ece6a">same-bit</b> contradiction. Two kinds of contradiction exist: <i>same-bit</i> (one bit asked ON and OFF) and <i>thermometer</i> (a feature asked ≥ a high rung and &lt; a lower rung — different bits). A same-bit fix clears the first; on a thermometer binariser (GLADE) the second remains (shown in <b style="color:#e0af68">orange</b>). With a 1-bit-per-feature encoding (e.g. 1-bit MNIST) there are no rungs, so the same-bit fix reaches a true 0 — verified. See <code>code/contradiction_fix/CONTRADICTION_RESULTS.md</code>.</div>
+  <div class="note">Same train/test split per dataset. Click any cell's <b>view rules</b> to inspect what the model learned, its thermometer encoding, and per-sample decision paths.</div>
 
-  <h2>Contradiction-fix verification — same-bit vs thermometer</h2>
-  <div class="note" style="margin-bottom:12px">Two kinds of self-contradiction: <b>same-bit</b> (one bit asked ON and OFF) and <b>thermometer</b> (a feature asked ≥ a high rung and &lt; a lower rung — different bits). The same-bit fix <code>Tsetlin_contradiction_fix.jl</code> and perara's <code>exclusive</code> guard are <b>equivalent</b> — both clear same-bit only. Numbers below are <i>clauses with ≥1 impossible condition</i>, read from the trained masks. <b style="color:#9ece6a">Green = 0.</b></div>
-
-  <div style="font-weight:600;margin:14px 0 4px">▶ View the rules — GLADE binariser (click any cell to open that engine's clauses)</div>
-  <table class="mx">
-    <thead><tr><th></th>
-      <th class="colhdr"><span class="b">perara (base)</span><span class="s">guard off — baseline</span></th>
-      <th class="colhdr"><span class="b">perara exclusive</span><span class="s">built-in same-bit guard</span></th>
-      <th class="colhdr"><span class="b">Tsetlin_contradiction_fix</span><span class="s">your same-bit fix</span></th>
-    </tr></thead>
-    <tbody>
-    <tr><th>WUSTL-EHMS-2020</th>
-      <td><div class="acc">93.69%</div><div class="sub"><span style="color:#f7768e">61 same-bit · 157 thermo</span></div><a class="vr" href="viewer.html?src=data/perara_wustl_atlas.json&csv=data/perara_wustl_predictions.csv">view rules →</a></td>
-      <td><div class="acc">93.96%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">153 thermo</span></div><a class="vr" href="viewer.html?src=data/perara_excl_wustl_atlas.json&csv=data/perara_excl_wustl_predictions.csv">view rules →</a></td>
-      <td><div class="acc">93.72%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">156 thermo</span></div><a class="vr" href="viewer.html?src=data/cf_wustl_atlas.json&csv=data/cf_wustl_predictions.csv">view rules →</a></td></tr>
-    <tr><th>NSL-KDD</th>
-      <td><div class="acc">99.48%</div><div class="sub"><span style="color:#f7768e">48 same-bit · 133 thermo</span></div><a class="vr" href="viewer.html?src=data/perara_nslkdd_atlas.json&csv=data/perara_nslkdd_predictions.csv">view rules →</a></td>
-      <td><div class="acc">99.46%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">100 thermo</span></div><a class="vr" href="viewer.html?src=data/perara_excl_nslkdd_atlas.json&csv=data/perara_excl_nslkdd_predictions.csv">view rules →</a></td>
-      <td><div class="acc">99.47%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">101 thermo</span></div><a class="vr" href="viewer.html?src=data/cf_nslkdd_atlas.json&csv=data/cf_nslkdd_predictions.csv">view rules →</a></td></tr>
-    <tr><th>TON_IoT</th>
-      <td><div class="acc">96.97%</div><div class="sub"><span style="color:#f7768e">91 same-bit · 258 thermo</span></div><a class="vr" href="viewer.html?src=data/perara_ton_iot_atlas.json&csv=data/perara_ton_iot_predictions.csv">view rules →</a></td>
-      <td><div class="acc">96.93%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">270 thermo</span></div><a class="vr" href="viewer.html?src=data/perara_excl_ton_iot_atlas.json&csv=data/perara_excl_ton_iot_predictions.csv">view rules →</a></td>
-      <td><div class="acc">96.91%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">236 thermo</span></div><a class="vr" href="viewer.html?src=data/cf_ton_iot_atlas.json&csv=data/cf_ton_iot_predictions.csv">view rules →</a></td></tr>
-    <tr><th>MedSec-25</th>
-      <td><div class="acc">96.92%</div><div class="sub"><span style="color:#f7768e">5 same-bit · 23 thermo</span></div><a class="vr" href="viewer.html?src=data/perara_medsec_atlas.json&csv=data/perara_medsec_predictions.csv">view rules →</a></td>
-      <td><div class="acc">96.97%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">28 thermo</span></div><a class="vr" href="viewer.html?src=data/perara_excl_medsec_atlas.json&csv=data/perara_excl_medsec_predictions.csv">view rules →</a></td>
-      <td><div class="acc">97.01%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">17 thermo</span></div><a class="vr" href="viewer.html?src=data/cf_medsec_atlas.json&csv=data/cf_medsec_predictions.csv">view rules →</a></td></tr>
-    </tbody>
-  </table>
-
-  <div style="font-weight:600;margin:6px 0 4px">1-bit MNIST &nbsp;<span style="color:var(--mut);font-weight:400;font-size:13px">— 1 bit per feature, so thermometer contradictions are structurally impossible</span></div>
-  <table class="mx" style="margin-bottom:18px">
-    <thead><tr><th></th>
-      <th class="colhdr"><span class="b">perara (base)</span><span class="s">guard off — baseline</span></th>
-      <th class="colhdr"><span class="b">perara exclusive</span><span class="s">built-in same-bit guard</span></th>
-      <th class="colhdr"><span class="b">Tsetlin_contradiction_fix</span><span class="s">your same-bit fix</span></th>
-    </tr></thead>
-    <tbody>
-    <tr><th>1-bit MNIST</th>
-      <td><div class="acc">97.34%</div><div class="sub"><span style="color:#f7768e">1 same-bit · 1 thermo</span></div><a class="vr" href="viewer.html?src=data/mnist_perara_atlas.json">view rules →</a></td>
-      <td class="win"><div class="acc">97.32%</div><div class="sub"><span style="color:#9ece6a">0 same-bit · 0 thermo</span></div><a class="vr" href="viewer.html?src=data/mnist_pexcl_atlas.json">view rules →</a></td>
-      <td class="win"><div class="acc">97.28%</div><div class="sub"><span style="color:#9ece6a">0 same-bit · 0 thermo</span></div><a class="vr" href="viewer.html?src=data/mnist_cfix_atlas.json">view rules →</a></td></tr>
-    </tbody>
-  </table>
-
-  <div style="font-weight:600;margin:6px 0 4px">Standard (TMU-style thermometer) binariser &nbsp;<span style="color:var(--mut);font-weight:400;font-size:13px">— multi-bit per feature → thermometer contradictions appear</span></div>
-  <table class="mx">
-    <thead><tr><th></th>
-      <th class="colhdr"><span class="b">perara (base)</span><span class="s">guard off — baseline</span></th>
-      <th class="colhdr"><span class="b">perara exclusive</span><span class="s">built-in same-bit guard</span></th>
-      <th class="colhdr"><span class="b">Tsetlin_contradiction_fix</span><span class="s">your same-bit fix</span></th>
-    </tr></thead>
-    <tbody>
-    <tr><th>NSL-KDD</th>
-      <td><div class="acc">99.44%</div><div class="sub"><span style="color:#f7768e">7 same-bit · 62 thermo</span></div><a class="vr" href="viewer.html?src=data/std_perara_nslkdd_atlas.json">view rules →</a></td>
-      <td><div class="acc">99.41%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">61 thermo</span></div><a class="vr" href="viewer.html?src=data/std_pexcl_nslkdd_atlas.json">view rules →</a></td>
-      <td><div class="acc">99.44%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">53 thermo</span></div><a class="vr" href="viewer.html?src=data/std_cfix_nslkdd_atlas.json">view rules →</a></td></tr>
-    <tr><th>TON_IoT</th>
-      <td><div class="acc">82.14%</div><div class="sub"><span style="color:#f7768e">219 same-bit · 527 thermo</span></div><a class="vr" href="viewer.html?src=data/std_perara_ton_iot_atlas.json">view rules →</a></td>
-      <td><div class="acc">84.33%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">533 thermo</span></div><a class="vr" href="viewer.html?src=data/std_pexcl_ton_iot_atlas.json">view rules →</a></td>
-      <td><div class="acc">83.49%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">516 thermo</span></div><a class="vr" href="viewer.html?src=data/std_cfix_ton_iot_atlas.json">view rules →</a></td></tr>
-    <tr><th>MedSec-25</th>
-      <td><div class="acc">90.82%</div><div class="sub"><span style="color:#f7768e">5 same-bit · 34 thermo</span></div><a class="vr" href="viewer.html?src=data/std_perara_medsec_atlas.json">view rules →</a></td>
-      <td><div class="acc">90.74%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">29 thermo</span></div><a class="vr" href="viewer.html?src=data/std_pexcl_medsec_atlas.json">view rules →</a></td>
-      <td><div class="acc">90.78%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">28 thermo</span></div><a class="vr" href="viewer.html?src=data/std_cfix_medsec_atlas.json">view rules →</a></td></tr>
-    <tr><th>WUSTL-EHMS-2020</th>
-      <td><div class="acc">94.21%</div><div class="sub"><span style="color:#f7768e">34 same-bit · 132 thermo</span></div><a class="vr" href="viewer.html?src=data/std_perara_wustl_atlas.json">view rules →</a></td>
-      <td><div class="acc">94.12%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">123 thermo</span></div><a class="vr" href="viewer.html?src=data/std_pexcl_wustl_atlas.json">view rules →</a></td>
-      <td><div class="acc">94.33%</div><div class="sub"><span style="color:#9ece6a">0 same-bit</span> · <span style="color:#e0af68">127 thermo</span></div><a class="vr" href="viewer.html?src=data/std_cfix_wustl_atlas.json">view rules →</a></td></tr>
-    </tbody>
-  </table>
-
-  <div class="note" style="margin-top:10px"><b>Takeaway:</b> same-bit fixes (yours and perara's guard) are equivalent and reach a <b>true 0</b> on 1-bit encodings; on thermometer binarisers (GLADE / Standard) they clear same-bit but leave thermometer contradictions, which need feature-group handling. The contradiction class depends on the <b>encoding</b>, not the engine.</div>
-
-  <h2>Explore each dataset — five views per model</h2>
+  <h2>Explore each dataset — three focused views</h2>
   <table class="mx" style="border-spacing:8px">
     <thead><tr><th></th>
-      <th class="colhdr"><span class="b">🔬 Viewer</span><span class="s">rules · encoding · explain (WASM inference)</span></th>
-      <th class="colhdr"><span class="b">📊 Dashboard</span><span class="s">all-visual decision dashboard</span></th>
-      <th class="colhdr"><span class="b">🎞️ Flow Explorer</span><span class="s">step-by-step animated, pick any sample</span></th>
-      <th class="colhdr"><span class="b">🧠 Rule Summary &amp; Recourse</span><span class="s">unified logic matrix · deficit · counterfactuals</span></th>
+      <th class="colhdr"><span class="b">🔬 Full Viewer</span><span class="s">what model learned · why this prediction · rules</span></th>
       <th class="colhdr"><span class="b">🌲 TM → DT Rules</span><span class="s">1 clean threshold per feature · live tester</span></th>
+      <th class="colhdr"><span class="b">🧠 Rule Summary &amp; Recourse</span><span class="s">modular summary · deficit · counterfactuals</span></th>
     </tr></thead>
     <tbody id="dsRows"></tbody>
   </table>
-  <p style="color:var(--mut);font-size:13px;margin-top:12px">Each dataset is directly linkable — e.g. <code>explorer.html?model=ton_iot</code>, <code>tm_dt_rules.html?src=data/wustl_atlas.json</code>, or <code>viewer.html?src=data/&lt;name&gt;_atlas.json&amp;csv=data/&lt;name&gt;_predictions.csv</code>.</p>
+</main>
+<script>
+const DS=[['wustl','WUSTL-EHMS-2020'],['nslkdd','NSL-KDD'],['ton_iot','TON_IoT'],['medsec','MedSec-25']];
+document.getElementById('dsRows').innerHTML=DS.map(([k,h])=>{
+  const v=`viewer.html?src=data/${k}_atlas.json&csv=data/${k}_predictions.csv`;
+  const dt=`tm_dt_rules.html?src=data/${k}_atlas.json`;
+  const m=`viewer_modular/index.html?src=../data/${k}_atlas.json&csv=../data/${k}_predictions.csv`;
+  const cell=(href,txt)=>`<td style="text-align:center"><a class="vr" href="${href}">${txt} →</a></td>`;
+  return `<tr><th>${h}</th>${cell(v,'open viewer')}${cell(dt,'open DT rules')}${cell(m,'open summary')}</tr>`;
+}).join('');
+</script>
 
   <h2>Validation-guided clause &amp; literal pruning (zero-loss / near-zero-loss)</h2>
   <div class="note" style="margin-bottom:10px">Pruned with <code>code/prune_atlas.py</code> using a stratified 2-fold validation gate (preserving Accuracy, Macro-F1, per-class F1, and teacher agreement) and verified on unseen held-out test splits.</div>
