@@ -886,6 +886,65 @@
     return { clsLabel, rows: top, totalFeaturesUsed: rows.length };
   }
 
+  /**
+   * Blakely & Granmo Closed-Form Exact Global Feature Importance for a class.
+   * Returns sorted [{ feature, posScore, negScore, netScore, absScore }]
+   */
+  function computeGlobalFeatureImportance(clauses, recIndex, clsLabel, opts) {
+    const { clauseFire = null, nSamples = 0, maxFeatures = 12 } = opts || {};
+    const byFeat = {};
+    for (let i = 0; i < clauses.length; i++) {
+      const c = clauses[i];
+      if (String(c.class) !== String(clsLabel)) continue;
+      const rec = recIndex[c.id] || reconstructClause(c);
+      const validFeats = rec.feats.filter((f) => !rec.byFeat[f].impossible);
+      if (!validFeats.length) continue;
+      const w = Number(c.clamp || 1);
+      const act = clauseFire && nSamples > 0 ? (clauseFire[i] || 0) / nSamples : 1.0;
+      const contrib = (w * act) / validFeats.length;
+      const isPos = c.polarity === "positive";
+      for (let j = 0; j < validFeats.length; j++) {
+        const fn = validFeats[j];
+        const entry = (byFeat[fn] ||= { feature: fn, posScore: 0, negScore: 0, netScore: 0, absScore: 0 });
+        if (isPos) entry.posScore += contrib;
+        else entry.negScore += contrib;
+        entry.netScore += isPos ? contrib : -contrib;
+        entry.absScore += contrib;
+      }
+    }
+    return Object.values(byFeat)
+      .sort((a, b) => b.absScore - a.absScore)
+      .slice(0, maxFeatures);
+  }
+
+  /**
+   * Model-Exact 1-D Effect Curve (PDP-style) for a single feature on a baseline vector.
+   */
+  function compute1DEffectCurve(featObj, evalFn, baselineFv, targetClsIdx) {
+    const fn = featObj.name;
+    const thrs = (featObj.thresholds || []).slice().sort((a, b) => a - b);
+    const u = [];
+    for (let i = 0; i < thrs.length; i++) {
+      if (i === 0 || thrs[i] !== thrs[i - 1]) u.push(thrs[i]);
+    }
+    if (!u.length) return { feature: fn, points: [] };
+    const fvTest = Object.assign({}, baselineFv);
+    const pts = [];
+    const d0 = Math.max(1e-3, 0.05 * (Math.abs(u[0]) + 1));
+    const d1 = Math.max(1e-3, 0.05 * (Math.abs(u[u.length - 1]) + 1));
+    const reps = [
+      { label: "< " + fmtBound(u[0]), x: u[0] - d0 },
+      ...u.slice(0, -1).map((t, i) => ({ label: "[" + fmtBound(t) + ", " + fmtBound(u[i + 1]) + ")", x: (t + u[i + 1]) / 2 })),
+      { label: "≥ " + fmtBound(u[u.length - 1]), x: u[u.length - 1] + d1 },
+    ];
+    for (let i = 0; i < reps.length; i++) {
+      fvTest[fn] = reps[i].x;
+      const r = evalFn(fvTest, false);
+      pts.push({ label: reps[i].label, x: reps[i].x, score: r.scores[targetClsIdx] });
+    }
+    return { feature: fn, points: pts };
+  }
+
   root.ClauseWeave = {
     reconstructClause,
     buildReconstructionIndex,
@@ -898,6 +957,8 @@
     summarizeClassModel,
     buildUnifiedLogicMatrix,
     buildFeatureConsensus,
+    computeGlobalFeatureImportance,
+    compute1DEffectCurve,
     fmtBound,
     formatIntervalRange,
   };

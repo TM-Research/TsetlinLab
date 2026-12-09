@@ -151,6 +151,19 @@
     <tbody id="dsRows"></tbody>
   </table>
   <p style="color:var(--mut);font-size:13px;margin-top:12px">Each dataset is directly linkable — e.g. <code>explorer.html?model=ton_iot</code>, <code>tm_dt_rules.html?src=data/wustl_atlas.json</code>, or <code>viewer.html?src=data/&lt;name&gt;_atlas.json&amp;csv=data/&lt;name&gt;_predictions.csv</code>.</p>
+
+  <h2>Validation-guided clause &amp; literal pruning (zero-loss / near-zero-loss)</h2>
+  <div class="note" style="margin-bottom:10px">Pruned with <code>code/prune_atlas.py</code> using a stratified 2-fold validation gate (preserving Accuracy, Macro-F1, per-class F1, and teacher agreement) and verified on unseen held-out test splits.</div>
+  <table class="mx" style="border-spacing:8px">
+    <thead><tr><th>Model</th><th>Clauses</th><th>Literals</th><th>Held-out Test Acc / F1</th><th>Inspect Pruned</th></tr></thead>
+    <tbody>
+      <tr><th>WUSTL (FPTM)</th><td>180 → <b>90</b> (−50.0%)</td><td>9,129 → <b>3,954</b> (−56.7%)</td><td>94.37% → <b>94.24%</b> · F1 0.782</td><td><a class="vr" href="viewer.html?src=data/pruned_wustl_atlas.json&csv=data/wustl_predictions.csv">viewer →</a> <a class="vr" href="tm_dt_rules.html?src=data/pruned_wustl_atlas.json">DT rules →</a></td></tr>
+      <tr><th>WUSTL (TMU)</th><td>446 → <b>177</b> (−60.3%)</td><td>14,062 → <b>400</b> (−97.2%)</td><td>88.21% → <b>88.14%</b> · F1 <b style="color:var(--pos)">0.734</b></td><td><a class="vr" href="viewer.html?src=data/pruned_tmu_wustl_atlas.json&csv=data/tmu_wustl_predictions.csv">viewer →</a> <a class="vr" href="tm_dt_rules.html?src=data/pruned_tmu_wustl_atlas.json">DT rules →</a></td></tr>
+      <tr><th>NSL-KDD (CF)</th><td>450 → <b>157</b> (−65.1%)</td><td>19,052 → <b>5,056</b> (−73.5%)</td><td>99.43% → <b>99.23%</b> · F1 0.916</td><td><a class="vr" href="viewer.html?src=data/pruned_cf_nslkdd_atlas.json&csv=data/cf_nslkdd_predictions.csv">viewer →</a> <a class="vr" href="tm_dt_rules.html?src=data/pruned_cf_nslkdd_atlas.json">DT rules →</a></td></tr>
+      <tr><th>TON_IoT (CF)</th><td>1,000 → <b>836</b> (−16.4%)</td><td>26,129 → <b>17,960</b> (−31.3%)</td><td>97.00% → <b>96.80%</b> · F1 0.947</td><td><a class="vr" href="viewer.html?src=data/pruned_cf_ton_iot_atlas.json&csv=data/cf_ton_iot_predictions.csv">viewer →</a> <a class="vr" href="tm_dt_rules.html?src=data/pruned_cf_ton_iot_atlas.json">DT rules →</a></td></tr>
+      <tr><th>MedSec-25 (CF)</th><td>400 → <b>367</b> (−8.2%)</td><td>12,300 → <b>8,638</b> (−29.8%)</td><td>97.38% → <b>97.20%</b> · F1 0.874</td><td><a class="vr" href="viewer.html?src=data/pruned_cf_medsec_atlas.json&csv=data/cf_medsec_predictions.csv">viewer →</a> <a class="vr" href="tm_dt_rules.html?src=data/pruned_cf_medsec_atlas.json">DT rules →</a></td></tr>
+    </tbody>
+  </table>
 </main>
 <script>
 // per-dataset page links (Viewer / Dashboard / Explorer / Rule Summary / TM->DT Rules)

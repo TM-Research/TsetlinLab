@@ -48,6 +48,11 @@
   <span class="pill" id="modelBadge">loading…</span>
   <span class="spacer"></span>
   <select id="modelPick" title="Switch dataset / model">
+    <option value="data/pruned_wustl_atlas.json">WUSTL-EHMS-2020 (Pruned FPTM)</option>
+    <option value="data/pruned_tmu_wustl_atlas.json">WUSTL-EHMS-2020 (Pruned TMU)</option>
+    <option value="data/pruned_cf_nslkdd_atlas.json">NSL-KDD (Pruned FPTM)</option>
+    <option value="data/pruned_cf_ton_iot_atlas.json">TON_IoT (Pruned FPTM)</option>
+    <option value="data/pruned_cf_medsec_atlas.json">MedSec-25 (Pruned FPTM)</option>
     <option value="data/wustl_atlas.json">WUSTL-EHMS-2020 (GLADE + FPTM)</option>
     <option value="data/tmu_wustl_atlas.json">WUSTL-EHMS-2020 (TMU)</option>
     <option value="data/nslkdd_atlas.json">NSL-KDD (GLADE + FPTM)</option>
@@ -85,7 +90,7 @@
   </div>
 </main>
 
-<script src="code/clauseweave.js?v=5"></script>
+<script src="code/clauseweave.js?v=6"></script>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
